@@ -48,6 +48,15 @@ def reset_db():
     database._local.conn = None
 
 
+@pytest.fixture(autouse=True)
+def backup_dir(tmp_path, monkeypatch):
+    """Safety copies go to a per-test temp folder, never into the repo."""
+    from config import settings
+    folder = tmp_path / "backups"
+    monkeypatch.setattr(settings, "BACKUP_DIR", str(folder))
+    return folder
+
+
 @pytest.fixture()
 def client():
     from main import app

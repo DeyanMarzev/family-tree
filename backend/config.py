@@ -18,6 +18,10 @@ class Settings(BaseSettings):
     MAX_PHOTO_BYTES: int = 10 * 1024 * 1024   # 10 MB
     THUMBNAIL_SIZE: tuple[int, int] = (150, 150)
 
+    # Safety copies of the database. Empty = a "backups" folder next to DB_PATH.
+    BACKUP_DIR: str = ""
+    PRE_IMPORT_BACKUPS_KEEP: int = 10
+
     CORS_ORIGINS: List[str] = ["http://localhost:5173", "https://tree.deyan.uk"]
 
     class Config:

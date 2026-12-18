@@ -3,6 +3,7 @@ import { useLayoutStore } from '@/stores/layout'
 import { useUiStore } from '@/stores/ui'
 import { useChangesStore } from '@/stores/changes'
 import { api } from '@/services/api'
+import { i18n } from '@/i18n'
 
 export function useExportImport() {
   const family = useFamilyStore()
@@ -72,7 +73,12 @@ export function useExportImport() {
     input.accept = '.json'
     input.onchange = (e) => {
       const file = e.target.files[0]
-      if (file) importFromFile(file).catch(console.error)
+      if (!file) return
+      ui.saveError = ''
+      importFromFile(file).catch(err => {
+        console.error('Import failed:', err)
+        ui.saveError = `${i18n.global.t('import.error')}: ${err.message}`
+      })
     }
     input.click()
   }

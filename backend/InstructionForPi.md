@@ -256,4 +256,28 @@ The API docs are at `https://tree.deyan.uk/api/docs` (Swagger UI).
 | Restart after code changes | `sudo systemctl restart family-tree` |
 | Stop the service | `sudo systemctl stop family-tree` |
 | DB location | `/data/family-tree/family.db` |
-| Backup the DB | `cp /data/family-tree/family.db ~/backup-$(date +%Y%m%d).db` |
+| Backup the DB (safe while running) | `sqlite3 /data/family-tree/family.db ".backup $HOME/backup-$(date +%Y%m%d).db"` (needs `sudo apt install sqlite3`) |
+| Safety copies made before each import | `ls -lt /data/family-tree/backups/` |
+
+> Don't back up with plain `cp` while the service runs: the database uses WAL mode, so recent changes may still be in `family.db-wal` and the copy can be incomplete.
+
+---
+
+## Undo an import
+
+Every import first saves the current data to `/data/family-tree/backups/pre-import-<date>-<time>.db` (times are UTC). The newest 10 are kept. Photo files are never deleted by an import.
+
+To go back to the data from before an import:
+
+```bash
+sudo systemctl stop family-tree
+cd /data/family-tree
+ls -lt backups/                                  # pick the copy to restore
+sudo -u familytree mv family.db family.db.replaced   # keep the current data, just in case
+sudo -u familytree rm -f family.db-wal family.db-shm
+sudo -u familytree cp backups/pre-import-YYYYMMDD-HHMMSS.db family.db
+sudo -u familytree chmod 600 family.db
+sudo systemctl start family-tree
+```
+
+Once the tree looks right in the browser, you can delete `family.db.replaced`.

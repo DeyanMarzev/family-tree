@@ -117,6 +117,103 @@ def build_export(conn: sqlite3.Connection, exported_by: str) -> dict:
 
 # ---- Import ----------------------------------------------------------------
 
+_GENDERS = {"male", "female", "unknown"}
+_REL_TYPES = {"partner", "parent-child"}
+_REL_STATUSES = {"current", "past", "unknown"}
+_MAX_ERRORS = 10
+
+
+def validate_import(doc) -> list[str]:
+    """Check an import document before anything is deleted.
+
+    Returns readable problems (at most _MAX_ERRORS); an empty list means the
+    file can be imported. Accepts the same shapes apply_import does, including
+    exports from the old frontend.
+    """
+    if not isinstance(doc, dict):
+        return ["The file is not a family tree export."]
+    if doc.get("version") != "1.0":
+        return ["Unsupported export version (expected 1.0)."]
+
+    errors: list[str] = []
+
+    def add(msg: str) -> bool:
+        errors.append(msg)
+        return len(errors) >= _MAX_ERRORS
+
+    persons = doc.get("persons")
+    rels = doc.get("relationships", [])
+    if not isinstance(persons, list):
+        return ["'persons' must be a list."]
+    if not persons:
+        return ["The file has no people in it, so importing it would empty the tree."]
+    if not isinstance(rels, list):
+        return ["'relationships' must be a list."]
+    layouts = doc.get("userLayouts")
+    if layouts is not None and not isinstance(layouts, dict):
+        return ["'userLayouts' must be an object."]
+
+    person_ids: set[str] = set()
+    for i, p in enumerate(persons, start=1):
+        if not isinstance(p, dict):
+            if add(f"Person {i} is not an object."):
+                return errors
+            continue
+        pid = p.get("id")
+        label = f"Person {i} ({p.get('firstName') or 'no name'})"
+        if not isinstance(pid, str) or not pid.strip():
+            if add(f"{label} has no id."):
+                return errors
+            continue
+        if pid in person_ids and add(f"{label}: id '{pid}' is used twice."):
+            return errors
+        person_ids.add(pid)
+        if p.get("gender") not in (None, *_GENDERS) and add(
+            f"{label}: unknown gender '{p.get('gender')}'."
+        ):
+            return errors
+        for field in ("photos", "modifiedHistory"):
+            if p.get(field) is not None and not isinstance(p.get(field), list):
+                if add(f"{label}: '{field}' must be a list."):
+                    return errors
+        if p.get("coordinates") is not None and not isinstance(p.get("coordinates"), dict):
+            if add(f"{label}: 'coordinates' must be an object."):
+                return errors
+
+    rel_ids: set[str] = set()
+    parent_count: dict[str, int] = {}
+    for i, r in enumerate(rels, start=1):
+        if not isinstance(r, dict):
+            if add(f"Relationship {i} is not an object."):
+                return errors
+            continue
+        rid, rtype, a, b = r.get("id"), r.get("type"), r.get("personA"), r.get("personB")
+        label = f"Relationship {i}"
+        problem = None
+        if not isinstance(rid, str) or not rid.strip():
+            problem = "has no id"
+        elif rid in rel_ids:
+            problem = f"id '{rid}' is used twice"
+        elif rtype not in _REL_TYPES:
+            problem = f"unknown type '{rtype}'"
+        elif a not in person_ids or b not in person_ids:
+            problem = "links to a person who is not in the file"
+        elif a == b:
+            problem = "links a person to themselves"
+        elif r.get("status") not in (None, *_REL_STATUSES):
+            problem = f"unknown status '{r.get('status')}'"
+        elif rtype == "parent-child":
+            parent_count[b] = parent_count.get(b, 0) + 1
+            if parent_count[b] == 3:
+                problem = f"gives person '{b}' more than 2 parents"
+        if isinstance(rid, str):
+            rel_ids.add(rid)
+        if problem and add(f"{label} {problem}."):
+            return errors
+
+    return errors
+
+
 def apply_import(conn: sqlite3.Connection, doc: dict, importing_user_id: str) -> None:
     """
     Replace all data (except users) with the import document.

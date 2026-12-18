@@ -126,10 +126,10 @@
     "no": "No",
     "deletePersonMessage": "Are you sure you want to delete this person?",
     "deleteUserMessage": "Are you sure you want to delete this user?",
-    "importMessage": "This will replace all current data. Continue?",
+    "importMessage": "This will replace all current data. A safety copy of the current data is saved on the server first. Continue?",
     "discardChangesMessage": "Discard all unsaved changes? This can't be undone.",
     "unsavedLogoutMessage": "You have unsaved changes. They'll be kept as a draft on this computer and offered back next time you log in. Log out?",
-    "importWithDraftMessage": "This will replace all current data and throw away your unsaved changes. Continue?",
+    "importWithDraftMessage": "This will replace all current data and throw away your unsaved changes. A safety copy of the saved data is kept on the server first. Continue?",
     "restoreDraftMessage": "You have unsaved changes from {time}. Restore them?"
   },
   "search": {
