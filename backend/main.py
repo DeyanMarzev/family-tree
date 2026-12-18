@@ -5,11 +5,10 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
 
 from config import settings
 from database import run_migrations
-from routers import auth, users, persons, relationships, layouts, search, export_import, changes
+from routers import auth, users, persons, relationships, layouts, search, export_import, changes, photos
 
 app = FastAPI(
     title="Family Tree API",
@@ -26,6 +25,8 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    # Lets the frontend read the backup zip's file name (cross-origin downloads)
+    expose_headers=["Content-Disposition"],
 )
 
 # Mount all routers under /api
@@ -38,11 +39,7 @@ app.include_router(layouts.router,       prefix=PREFIX)
 app.include_router(search.router,        prefix=PREFIX)
 app.include_router(export_import.router, prefix=PREFIX)
 app.include_router(changes.router,       prefix=PREFIX)
-
-# Serve uploaded photos as static files
-photo_dir = Path(settings.PHOTO_DIR)
-photo_dir.mkdir(parents=True, exist_ok=True)
-app.mount("/api/photos", StaticFiles(directory=str(photo_dir)), name="photos")
+app.include_router(photos.router,        prefix=PREFIX)   # logged-in users only
 
 
 @app.on_event("startup")

@@ -12,6 +12,10 @@ class Settings(BaseSettings):
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 1440   # 24 hours
     REFRESH_TOKEN_EXPIRE_DAYS: int = 30
+    # Photo pass: sent as ?t=... on photo links (images can't send headers).
+    # Only opens photos. Outlives the access token by an hour so photos keep
+    # loading until the app's next token refresh hands out a new pass.
+    PHOTO_TOKEN_EXPIRE_MINUTES: int = 1440 + 60
 
     DB_PATH: str = "/data/family-tree/family.db"
     PHOTO_DIR: str = "/data/family-tree/photos"

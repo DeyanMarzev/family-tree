@@ -182,3 +182,11 @@ def test_two_restores_in_a_row_keep_both_previous_versions(client, auth_headers,
     assert len(third["keptAside"]) == 2
     kept = [p.name for p in target_db.parent.iterdir() if ".before-restore-" in p.name]
     assert len(kept) == 4          # 2 restores that replaced something x (db + photos)
+
+
+def test_frontend_can_read_the_backup_file_name(client, auth_headers, photo_dir):
+    # The site and the API are on different origins, so the browser hides
+    # Content-Disposition unless the server exposes it.
+    resp = client.get("/api/backup", headers={**auth_headers, "Origin": "http://localhost:5173"})
+    assert resp.status_code == 200
+    assert "content-disposition" in resp.headers["access-control-expose-headers"].lower()

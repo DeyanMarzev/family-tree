@@ -7,6 +7,7 @@ from database import get_db
 from middleware.auth_middleware import CurrentUser, get_current_user
 from services.auth_service import (
     create_access_token,
+    create_photo_token,
     create_refresh_token,
     decode_token,
     verify_password,
@@ -23,6 +24,7 @@ class LoginRequest(BaseModel):
 class TokenResponse(BaseModel):
     access_token: str
     refresh_token: str
+    photo_token: str
     token_type: str = "bearer"
 
 
@@ -44,6 +46,7 @@ def login(body: LoginRequest):
     return TokenResponse(
         access_token=create_access_token(row["id"], row["username"], row["role"]),
         refresh_token=create_refresh_token(row["id"]),
+        photo_token=create_photo_token(row["id"]),
     )
 
 
@@ -65,7 +68,14 @@ def refresh(body: RefreshRequest):
     return TokenResponse(
         access_token=create_access_token(row["id"], row["username"], row["role"]),
         refresh_token=create_refresh_token(row["id"]),
+        photo_token=create_photo_token(row["id"]),
     )
+
+
+@router.get("/photo-token")
+def photo_token(user: CurrentUser = Depends(get_current_user)):
+    """A fresh photo pass, e.g. for a session that started before passes existed."""
+    return {"photo_token": create_photo_token(user.id)}
 
 
 @router.get("/me")

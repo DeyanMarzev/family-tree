@@ -4,19 +4,23 @@
  * No store imports — avoids circular dependencies.
  */
 
+import { setPhotoToken } from './photoAccess'
+
 const BASE = import.meta.env.VITE_API_URL ?? '/api'
 
 // ---- Token storage ----
 
 export function getAccessToken()  { return localStorage.getItem('access_token') }
 export function getRefreshToken() { return localStorage.getItem('refresh_token') }
-export function setTokens(access, refresh) {
+export function setTokens(access, refresh, photo) {
   localStorage.setItem('access_token', access)
   localStorage.setItem('refresh_token', refresh)
+  if (photo) setPhotoToken(photo)
 }
 export function clearTokens() {
   localStorage.removeItem('access_token')
   localStorage.removeItem('refresh_token')
+  setPhotoToken(null)
 }
 
 // ---- Token refresh ----
@@ -34,7 +38,7 @@ async function doRefresh() {
     })
     if (!res.ok) return false
     const data = await res.json()
-    setTokens(data.access_token, data.refresh_token)
+    setTokens(data.access_token, data.refresh_token, data.photo_token)
     return true
   } catch {
     return false

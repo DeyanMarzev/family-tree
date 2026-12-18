@@ -7,7 +7,7 @@
         class="gallery-thumb"
         @click="openLightbox(i)"
       >
-        <img :src="photo.url || photo" :alt="`Photo ${i + 1}`" />
+        <img :src="photoSrc(photo.url || photo)" :alt="`Photo ${i + 1}`" />
         <button v-if="canEdit" class="remove-photo-btn" :title="$t('panel.removeLink')" @click.stop="removePhoto(i)">✕</button>
       </div>
 
@@ -25,7 +25,7 @@
         <button v-if="photos.length > 1" class="lightbox-nav lightbox-prev" @click="prevPhoto">‹</button>
         <img
           class="lightbox-img"
-          :src="photos[lightboxIndex]?.url || photos[lightboxIndex]"
+          :src="photoSrc(photos[lightboxIndex]?.url || photos[lightboxIndex])"
           :alt="`Photo ${lightboxIndex + 1}`"
         />
         <button v-if="photos.length > 1" class="lightbox-nav lightbox-next" @click="nextPhoto">›</button>
@@ -37,6 +37,7 @@
 
 <script setup>
 import { ref, onMounted, onUnmounted } from 'vue'
+import { photoSrc } from '@/services/photoAccess'
 
 const props = defineProps({
   photos: { type: Array, default: () => [] },

@@ -12,7 +12,7 @@
           <div class="main-photo-wrapper">
             <img
               v-if="profilePhotoDraft || person.photoUrl"
-              :src="profilePhotoDraft?.previewUrl || person.photoUrl"
+              :src="profilePhotoDraft?.previewUrl || photoSrc(person.photoUrl)"
               class="main-photo"
               :alt="displayName"
             />
@@ -233,6 +233,7 @@ import DetailField from './DetailField.vue'
 import PersonLink from './PersonLink.vue'
 import PhotoGallery from './PhotoGallery.vue'
 import AuditHistory from './AuditHistory.vue'
+import { photoSrc } from '@/services/photoAccess'
 
 const emit = defineEmits(['navigate'])
 

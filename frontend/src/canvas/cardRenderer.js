@@ -1,5 +1,7 @@
 // Card renderer — new portrait-style design with large circle photo
 
+import { photoSrc } from '@/services/photoAccess'
+
 export const CARD_W = 120
 export const CARD_H = 165
 export const CARD_RADIUS = 10
@@ -14,11 +16,15 @@ let onImageLoaded = null
 // cache trigger a re-render (the loop only renders when dirty).
 export function setImageLoadCallback(cb) { onImageLoaded = cb }
 
+// Cached by the stored URL (without the photo pass), so a renewed pass
+// doesn't reload photos already on screen. A failed load is dropped from the
+// cache and retried, with the current pass, the next time the card is drawn.
 function loadImage(url) {
   if (imageCache.has(url)) return imageCache.get(url)
   const img = new Image()
   img.onload = () => { if (onImageLoaded) onImageLoaded() }
-  img.src = url
+  img.onerror = () => { imageCache.delete(url) }
+  img.src = photoSrc(url)
   imageCache.set(url, img)
   return img
 }

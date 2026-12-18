@@ -46,6 +46,13 @@ def create_refresh_token(user_id: str) -> str:
     return jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
 
 
+def create_photo_token(user_id: str) -> str:
+    """A pass that only opens photos (GET /api/photos/...)."""
+    expire = _now() + timedelta(minutes=settings.PHOTO_TOKEN_EXPIRE_MINUTES)
+    payload = {"sub": user_id, "type": "photo", "exp": expire}
+    return jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
+
+
 def decode_token(token: str, expected_type: str = "access") -> Optional[dict]:
     """Decode and validate a JWT. Returns the payload or None on failure."""
     try:

@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed, onMounted } from 'vue'
 import { api, setTokens, clearTokens, getAccessToken } from '@/services/api'
+import { photoToken, setPhotoToken } from '@/services/photoAccess'
 
 export const useAuthStore = defineStore('auth', () => {
   const currentUser = ref(null)
@@ -12,7 +13,7 @@ export const useAuthStore = defineStore('auth', () => {
     loading.value = true
     try {
       const data = await api.post('/auth/login', { username, password })
-      setTokens(data.access_token, data.refresh_token)
+      setTokens(data.access_token, data.refresh_token, data.photo_token)
       const me = await api.get('/auth/me')
       currentUser.value = {
         id: me.id,
@@ -36,16 +37,27 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function restoreSession() {
     if (!getAccessToken()) return
+    let me
     try {
-      const me = await api.get('/auth/me')
-      currentUser.value = {
-        id: me.id,
-        username: me.username,
-        displayName: me.display_name,
-        role: me.role,
-      }
+      me = await api.get('/auth/me')
     } catch {
       clearTokens()
+      return
+    }
+    // Sessions from before photo passes existed have none yet. Fetched before
+    // currentUser is set, because setting it starts loading the tree. Never
+    // fatal: an older server without this endpoint serves photos without one.
+    if (!photoToken.value) {
+      try {
+        const { photo_token } = await api.get('/auth/photo-token')
+        setPhotoToken(photo_token)
+      } catch { /* photos may not load until the next login or token refresh */ }
+    }
+    currentUser.value = {
+      id: me.id,
+      username: me.username,
+      displayName: me.display_name,
+      role: me.role,
     }
   }
 
