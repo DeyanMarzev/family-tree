@@ -26,6 +26,20 @@ class Settings(BaseSettings):
     BACKUP_DIR: str = ""
     PRE_IMPORT_BACKUPS_KEEP: int = 10
 
+    # Nightly backups (scripts/backup_job.py, run by family-tree-backup.timer).
+    # Empty SCHEDULED_BACKUP_DIR = nightly backups are off.
+    SCHEDULED_BACKUP_DIR: str = ""
+    # If set, this must be a mounted drive (e.g. /mnt/ssd), otherwise the job
+    # fails instead of quietly filling the SD card under an empty mount point.
+    SCHEDULED_BACKUP_REQUIRE_MOUNT: str = ""
+    SCHEDULED_BACKUP_KEEP_DAILY: int = 7
+    SCHEDULED_BACKUP_KEEP_WEEKLY: int = 8
+    # Optional off-site copy with rclone, e.g. gdrive:family-tree-backups
+    BACKUP_RCLONE_REMOTE: str = ""
+    BACKUP_RCLONE_KEEP_DAYS: int = 30
+    # Optional healthchecks.io ping URL: pinged on success, <url>/fail on failure
+    BACKUP_HEALTHCHECK_URL: str = ""
+
     CORS_ORIGINS: List[str] = ["http://localhost:5173", "https://tree.deyan.uk"]
 
     class Config:

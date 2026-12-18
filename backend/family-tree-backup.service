@@ -1,0 +1,19 @@
+[Unit]
+Description=Family Tree nightly backup (database + photos)
+# Paths must match family-tree.service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=familytree
+WorkingDirectory=/home/familytree/FamilyTree/backend
+EnvironmentFile=/home/familytree/FamilyTree/backend/.env
+ExecStart=/home/familytree/FamilyTree/backend/venv/bin/python scripts/backup_job.py
+# Stay out of the way of the web server and the dashboard
+Nice=10
+IOSchedulingClass=idle
+NoNewPrivileges=yes
+PrivateTmp=yes
+StandardOutput=journal
+StandardError=journal

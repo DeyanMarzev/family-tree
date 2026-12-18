@@ -311,3 +311,62 @@ sudo systemctl start family-tree
 The script shows what is in the backup and asks you to type `yes` before changing anything. It reads `DB_PATH` and `PHOTO_DIR` from `.env`; use `--db-path` / `--photo-dir` to restore somewhere else.
 
 The same script works on your PC to load a copy of the live tree for local testing (run it from `backend/` in WSL; it uses the local `.env`).
+
+---
+
+## Nightly backups to the SSD
+
+Every night at 03:30 (half an hour after the dashboard's backup) a systemd timer saves the same zip as **Download full backup** to the SSD:
+
+- `/mnt/ssd/family-tree/backups/family-tree-YYYY-MM-DD.zip`
+- the last **7 nights** plus one zip for each of the last **8 weeks** are kept; older ones are deleted
+- if `/mnt/ssd` isn't mounted, the backup **fails and writes nothing**: the SSD is mounted with `nofail`, so without it `/mnt/ssd` is just an empty folder on the SD card
+- if the Pi was off at 03:30, the missed backup runs soon after it starts
+
+### Set it up (once)
+
+```bash
+# 1. A folder on the SSD only the familytree user can open
+sudo install -d -o familytree -g familytree -m 700 /mnt/ssd/family-tree /mnt/ssd/family-tree/backups
+
+# 2. Add to the backend's .env (as the familytree user)
+sudo -u familytree nano /home/familytree/FamilyTree/backend/.env
+#    SCHEDULED_BACKUP_DIR=/mnt/ssd/family-tree/backups
+#    SCHEDULED_BACKUP_REQUIRE_MOUNT=/mnt/ssd
+
+# 3. Install the timer. The paths inside must match family-tree.service:
+#    check with:  systemctl cat family-tree | grep -E 'WorkingDirectory|ExecStart'
+sudo cp /home/familytree/FamilyTree/backend/family-tree-backup.service /etc/systemd/system/
+sudo cp /home/familytree/FamilyTree/backend/family-tree-backup.timer   /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now family-tree-backup.timer
+
+# 4. Run one now and check it
+sudo systemctl start family-tree-backup
+journalctl -u family-tree-backup -n 20 --no-pager
+sudo ls -lh /mnt/ssd/family-tree/backups/
+systemctl list-timers family-tree-backup.timer
+```
+
+A good run logs `Backup saved: /mnt/ssd/family-tree/backups/family-tree-….zip (…, N people, N photo files)`. Restore one exactly like a downloaded backup (see "Full backup and restore"):
+
+```bash
+sudo -u familytree venv/bin/python scripts/restore_backup.py /mnt/ssd/family-tree/backups/family-tree-YYYY-MM-DD.zip
+```
+
+### Optional: a copy in Google Drive
+
+The dashboard already sends its backups to Google Drive with `rclone` (remote `gdrive`). rclone keeps its settings in the home folder of the user who set it up, which the `familytree` user can't read, so give it its own copy:
+
+```bash
+sudo install -d -o familytree -g familytree -m 700 /home/familytree/.config/rclone
+sudo install -o familytree -g familytree -m 600 ~/.config/rclone/rclone.conf /home/familytree/.config/rclone/rclone.conf
+sudo -u familytree rclone lsd gdrive:            # should list folders without errors
+```
+
+Then add `BACKUP_RCLONE_REMOTE=gdrive:family-tree-backups` to `.env` and run a backup now (step 4). Copies older than 30 days are deleted from Drive. The zips contain your family's data and the users' password hashes; to keep them unreadable to Google, wrap the remote in an rclone **crypt** remote (`rclone config` → `n` → storage `crypt` → remote `gdrive:family-tree-backups`) and use that remote's name instead. Write its password down somewhere safe: without it those copies can't be restored.
+
+### Optional: be told when a backup fails
+
+Create a check on healthchecks.io (period 1 day, grace 2 hours), and add its ping URL as `BACKUP_HEALTHCHECK_URL=https://hc-ping.com/…` in `.env`. Each backup pings it; a failure pings `…/fail` with the reason, and a night with no backup at all also alerts you.
+

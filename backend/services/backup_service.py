@@ -99,16 +99,19 @@ def backup_filename() -> str:
     return f"family-tree-backup-{_utc_stamp()}.zip"
 
 
-def build_backup_zip(conn: sqlite3.Connection, export_doc: dict, created_by: str) -> Path:
-    """Write a full backup zip to a temporary file and return its path.
+def build_backup_zip(
+    conn: sqlite3.Connection, export_doc: dict, created_by: str, folder: Path | None = None
+) -> Path:
+    """Write a full backup zip to a temporary file in `folder` (default: the
+    backups folder) and return its path.
 
-    The caller deletes the file when done. Contents:
+    The caller renames or deletes the file when done. Contents:
       manifest.json      what is in the zip
       family.db          the whole database (people, links, users, layouts, history)
       family-tree.json   the same data as the app's JSON export, readable anywhere
       photos/...         every photo and thumbnail, as stored on the server
     """
-    folder = backup_dir()
+    folder = Path(folder) if folder else backup_dir()
     folder.mkdir(parents=True, exist_ok=True)
     fd, tmp_name = tempfile.mkstemp(prefix=".download-", suffix=".zip", dir=folder)
     os.close(fd)
