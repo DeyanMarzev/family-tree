@@ -1,0 +1,4 @@
+# Keep LF line endings in the repo so scripts and service files work on the Pi
+* text=auto eol=lf
+*.png binary
+*.jpg binary

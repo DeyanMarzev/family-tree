@@ -1,0 +1,112 @@
+from __future__ import annotations
+
+import uuid
+from datetime import datetime, timezone
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+
+from database import get_db, rows_to_list, row_to_dict
+from middleware.auth_middleware import CurrentUser, get_current_user, require_roles
+from services.auth_service import hash_password
+
+router = APIRouter(prefix="/users", tags=["users"])
+
+_admin = Depends(require_roles("admin"))
+
+
+class UserCreate(BaseModel):
+    username: str
+    display_name: str
+    role: str = Field(pattern="^(admin|editor|viewer)$")
+    password: str = Field(min_length=6)
+
+
+class UserUpdate(BaseModel):
+    display_name: Optional[str] = None
+    role: Optional[str] = Field(default=None, pattern="^(admin|editor|viewer)$")
+    password: Optional[str] = Field(default=None, min_length=6)
+
+
+@router.get("")
+def list_users(_: CurrentUser = _admin):
+    with get_db() as db:
+        rows = db.execute(
+            "SELECT id, username, display_name, role, created_at FROM users"
+        ).fetchall()
+    return rows_to_list(rows)
+
+
+@router.post("", status_code=201)
+def create_user(body: UserCreate, _: CurrentUser = _admin):
+    with get_db() as db:
+        exists = db.execute(
+            "SELECT 1 FROM users WHERE username = ?", (body.username,)
+        ).fetchone()
+        if exists:
+            raise HTTPException(409, "Username already taken")
+
+        user_id = uuid.uuid4().hex
+        db.execute(
+            """
+            INSERT INTO users (id, username, display_name, role, password_hash, created_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (
+                user_id, body.username, body.display_name, body.role,
+                hash_password(body.password),
+                datetime.now(timezone.utc).isoformat(),
+            ),
+        )
+        row = db.execute(
+            "SELECT id, username, display_name, role, created_at FROM users WHERE id = ?",
+            (user_id,),
+        ).fetchone()
+    return row_to_dict(row)
+
+
+@router.put("/{user_id}")
+def update_user(user_id: str, body: UserUpdate, current: CurrentUser = _admin):
+    with get_db() as db:
+        row = db.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+        if not row:
+            raise HTTPException(404, "User not found")
+
+        updates: dict = {}
+        if body.display_name is not None:
+            updates["display_name"] = body.display_name
+        if body.role is not None:
+            updates["role"] = body.role
+        if body.password is not None:
+            updates["password_hash"] = hash_password(body.password)
+
+        if updates:
+            set_clause = ", ".join(f"{k} = ?" for k in updates)
+            db.execute(
+                f"UPDATE users SET {set_clause} WHERE id = ?",
+                (*updates.values(), user_id),
+            )
+
+        row = db.execute(
+            "SELECT id, username, display_name, role, created_at FROM users WHERE id = ?",
+            (user_id,),
+        ).fetchone()
+    return row_to_dict(row)
+
+
+@router.delete("/{user_id}", status_code=204)
+def delete_user(user_id: str, current: CurrentUser = _admin):
+    if user_id == current.id:
+        raise HTTPException(400, "Cannot delete your own account")
+
+    with get_db() as db:
+        row = db.execute("SELECT 1 FROM users WHERE id = ?", (user_id,)).fetchone()
+        if not row:
+            raise HTTPException(404, "User not found")
+        # persons, relationships and history reference users(id) without
+        # ON DELETE, so hand the user's records to the admin doing the delete.
+        db.execute("UPDATE persons SET added_by = ? WHERE added_by = ?", (current.id, user_id))
+        db.execute("UPDATE relationships SET added_by = ? WHERE added_by = ?", (current.id, user_id))
+        db.execute("UPDATE modification_history SET user_id = ? WHERE user_id = ?", (current.id, user_id))
+        db.execute("DELETE FROM users WHERE id = ?", (user_id,))

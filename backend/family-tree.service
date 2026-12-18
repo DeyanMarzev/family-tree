@@ -1,0 +1,17 @@
+[Unit]
+Description=Family Tree FastAPI Backend
+After=network.target
+
+[Service]
+Type=simple
+User=familytree
+WorkingDirectory=/home/familytree/FamilyTree/backend
+EnvironmentFile=/home/familytree/FamilyTree/backend/.env
+ExecStart=/home/familytree/FamilyTree/backend/venv/bin/uvicorn main:app --host 127.0.0.1 --port 8000
+Restart=on-failure
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

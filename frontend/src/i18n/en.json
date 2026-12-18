@@ -1,0 +1,169 @@
+{
+  "app": {
+    "title": "Family Tree"
+  },
+  "login": {
+    "title": "Login",
+    "username": "Username",
+    "usernamePlaceholder": "Enter your username",
+    "password": "Password",
+    "passwordPlaceholder": "Enter your password",
+    "loginButton": "Login",
+    "loggingIn": "Logging in..."
+  },
+  "welcome": {
+    "title": "Welcome to Family Tree",
+    "subtitle": "Start a new family or load an existing one",
+    "startFresh": "Start Fresh",
+    "importFile": "Import from File"
+  },
+  "toolbar": {
+    "addPerson": "Add Person",
+    "zoomIn": "Zoom In",
+    "zoomOut": "Zoom Out",
+    "fitAll": "Fit All",
+    "timeline": "Timeline",
+    "theme": "Theme",
+    "language": "Language",
+    "export": "Export",
+    "import": "Import",
+    "search": "Search...",
+    "logout": "Logout",
+    "adminSettings": "Admin Settings",
+    "lockPosition": "Lock Position",
+    "lockPositionHint": "Card positions are locked while this is on. Turn it off (A) to move cards: drag to move, Alt+drag moves a whole branch, hold Ctrl to stop snapping.",
+    "undo": "Undo move (Ctrl+Z). Only your own moves from this session.",
+    "redo": "Redo move (Ctrl+Shift+Z)",
+    "save": "Save",
+    "saving": "Saving…",
+    "saveHint": "Save all your changes to the server. Until then only you can see them.",
+    "discard": "Discard",
+    "discardHint": "Throw away all unsaved changes"
+  },
+  "admin": {
+    "title": "User Management",
+    "loading": "Loading users...",
+    "noUsers": "No users found",
+    "edit": "Edit",
+    "save": "Save",
+    "saving": "Saving...",
+    "cancel": "Cancel",
+    "delete": "Delete",
+    "addUser": "Add User",
+    "username": "Username",
+    "usernamePlaceholder": "e.g. john",
+    "displayName": "Display Name",
+    "role": "Role",
+    "password": "Password",
+    "newPassword": "New Password",
+    "passwordPlaceholder": "Leave blank to keep",
+    "cannotDeleteSelf": "You cannot delete your own account",
+    "roles": {
+      "admin": "Admin",
+      "editor": "Editor",
+      "viewer": "Viewer"
+    },
+    "validation": {
+      "usernameRequired": "Username is required",
+      "passwordRequired": "Password is required",
+      "passwordTooShort": "Password must be at least 6 characters"
+    }
+  },
+  "panel": {
+    "title": "Details",
+    "close": "Close",
+    "save": "Save",
+    "delete": "Delete",
+    "firstName": "First Name",
+    "middleName": "Middle Name",
+    "lastName": "Last Name",
+    "displayName": "Display Name / Nickname",
+    "gender": "Gender",
+    "dob": "Date of Birth",
+    "dod": "Date of Death",
+    "placeOfBirth": "Place of Birth",
+    "placeOfResidence": "Place of Residence",
+    "coordinates": "Coordinates",
+    "deceased": "Deceased",
+    "father": "Father",
+    "mother": "Mother",
+    "partners": "Partners",
+    "children": "Children",
+    "siblings": "Siblings",
+    "photos": "Photos",
+    "notes": "Notes",
+    "auditHistory": "Change History",
+    "addPhoto": "Add Photo",
+    "linkPerson": "Link Person",
+    "removeLink": "Remove link",
+    "noValue": "—",
+    "apply": "Apply"
+  },
+  "gender": {
+    "male": "Male",
+    "female": "Female",
+    "unknown": "Unknown"
+  },
+  "contextMenu": {
+    "addFather": "Add Father",
+    "addMother": "Add Mother",
+    "addChild": "Add Child",
+    "addPartner": "Add Partner",
+    "linkAsParent": "Link as Parent",
+    "linkAsChild": "Link as Child",
+    "linkAsPartner": "Link as Partner",
+    "editPerson": "Edit",
+    "deletePerson": "Delete",
+    "collapse": "Collapse",
+    "expand": "Expand",
+    "resetPosition": "Reset Position",
+    "resetBranch": "Reset Branch",
+    "addPersonHere": "Add Person Here"
+  },
+  "confirm": {
+    "title": "Confirm",
+    "yes": "Yes",
+    "no": "No",
+    "deletePersonMessage": "Are you sure you want to delete this person?",
+    "deleteUserMessage": "Are you sure you want to delete this user?",
+    "importMessage": "This will replace all current data. Continue?",
+    "discardChangesMessage": "Discard all unsaved changes? This can't be undone.",
+    "unsavedLogoutMessage": "You have unsaved changes. They'll be kept as a draft on this computer and offered back next time you log in. Log out?",
+    "importWithDraftMessage": "This will replace all current data and throw away your unsaved changes. Continue?",
+    "restoreDraftMessage": "You have unsaved changes from {time}. Restore them?"
+  },
+  "search": {
+    "placeholder": "Search by name...",
+    "noResults": "No results found",
+    "moreResults": "Showing first 10 results — type more to narrow"
+  },
+  "linkModal": {
+    "title": "Link Person",
+    "searchPlaceholder": "Search by name...",
+    "noResults": "No results found",
+    "cancel": "Cancel"
+  },
+  "audit": {
+    "created": "Created",
+    "updated": "Updated",
+    "deleted": "Deleted",
+    "action": "Action",
+    "user": "User",
+    "timestamp": "Timestamp"
+  },
+  "export": {
+    "success": "Data exported successfully"
+  },
+  "import": {
+    "success": "Data imported successfully",
+    "error": "Error importing file"
+  },
+  "errors": {
+    "generic": "An error occurred"
+  },
+  "changes": {
+    "saveFailed": "Nothing was saved. {error}",
+    "photosFailed": "Changes saved, but {count} photo change(s) failed and are still waiting: {error}",
+    "restoreSkipped": "{count} unsaved change(s) no longer applied (for example, the person was deleted) and were skipped."
+  }
+}

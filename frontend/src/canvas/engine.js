@@ -1,0 +1,824 @@
+// Canvas Engine — render loop, pan/zoom, hit testing, interaction
+
+import { drawCard, CARD_W, CARD_H, setImageLoadCallback } from './cardRenderer.js'
+import { drawConnections, computeHiddenPersonIds } from './connectionRenderer.js'
+
+const MIN_SCALE = 0.1
+const MAX_SCALE = 4.0
+const SNAP_PX = 8   // snap distance while dragging, in screen pixels
+
+class Emitter {
+  constructor() { this._l = {} }
+  on(e, fn) { (this._l[e] = this._l[e] || []).push(fn) }
+  off(e, fn) { if (this._l[e]) this._l[e] = this._l[e].filter(f => f !== fn) }
+  emit(e, d) { (this._l[e] || []).forEach(fn => fn(d)) }
+}
+
+export const engineEvents = new Emitter()
+
+// Module state
+let canvas = null
+let ctx = null
+let familyStore = null
+let layoutStore = null
+let uiStore = null
+let authStore = null
+let animFrameId = null
+let colors = {}
+let dirty = true
+let lastEmittedScale = null
+
+const transform = { x: 0, y: 0, scale: 1 }
+
+export function markDirty() { dirty = true }
+
+// Interaction state
+let isPanning = false
+let panStart = { x: 0, y: 0 }
+let transformStart = { x: 0, y: 0 }
+let isDraggingCard = false
+let dragAnchorId = null          // the card under the pointer
+let dragAnchorStart = null       // its effective (drawn) position at drag start
+let dragStartWorld = { x: 0, y: 0 }
+let dragMembers = new Map()      // personId → stored {x, y, dy} at drag start
+let snapGuides = []              // [{ axis: 'x' | 'y', value }] in world units
+let pointers = new Map()
+let lastPinchDist = null
+let lastTapTime = 0
+let lastTapPersonId = null
+const DOUBLE_TAP_MS = 350
+
+// Cached each frame from connection renderer
+let coupleToggleAreas = []
+let hiddenPersonIds = new Set()
+
+// Effective positions used for the last rendered frame — kept in sync with render()
+// so that hitTest always matches what is actually drawn on screen.
+let lastEffectivePositions = new Map()
+// Base Y (before the user's dy offset) and the cards drawn in the last frame.
+let lastBaseY = new Map()
+let lastVisibleIds = new Set()
+
+// ---- Init / Destroy ----
+
+export function init(canvasEl, fStore, lStore, uStore, aStore) {
+  canvas = canvasEl
+  ctx = canvas.getContext('2d')
+  familyStore = fStore
+  layoutStore = lStore
+  uiStore = uStore
+  authStore = aStore
+  refreshColors()
+  setImageLoadCallback(markDirty)
+  bindEvents()
+  startRenderLoop()
+  markDirty()
+}
+
+export function destroy() {
+  stopRenderLoop()
+  unbindEvents()
+  setImageLoadCallback(null)
+  canvas = null
+  ctx = null
+  authStore = null
+  lastEmittedScale = null
+}
+
+// ---- Colors ----
+
+export function refreshColors() {
+  markDirty()
+  if (!canvas) return
+  const s = getComputedStyle(document.documentElement)
+  const g = v => s.getPropertyValue(v).trim()
+  colors = {
+    bg: g('--canvas-bg') || '#f5f5f0',
+    cardDefault: g('--card-default') || '#ffffff',
+    cardMale: g('--card-male') || '#dbeafe',
+    cardFemale: g('--card-female') || '#fce7f3',
+    cardBorder: g('--card-border') || '#d1d5db',
+    cardText: g('--card-text') || '#111827',
+    cardSubtext: g('--card-subtext') || '#6b7280',
+    accent: g('--accent') || '#6366f1',
+    coupleLineColor: g('--couple-line') || '#374151',
+    parentChildLine: g('--parent-child-line') || '#4b5563',
+    photoBorder: g('--photo-border') || '#d1d5db',
+    silhouetteBg: g('--silhouette-bg') || '#e5e7eb',
+    silhouette: g('--silhouette') || '#9ca3af',
+    timelineRuler: g('--timeline-ruler') || '#d1d5db',
+    timelineText: g('--timeline-text') || '#6b7280',
+    lassoFill: 'rgba(99,102,241,0.08)',
+    lassoBorder: 'rgba(99,102,241,0.6)',
+    snapGuide: g('--snap-guide') || '#f59e0b',
+  }
+}
+
+export function getColors() { return colors }
+
+// ---- Render Loop ----
+
+function startRenderLoop() {
+  const loop = () => {
+    if (dirty) {
+      dirty = false
+      try { render() } catch (e) { console.error('Render error:', e) }
+    }
+    animFrameId = requestAnimationFrame(loop)
+  }
+  animFrameId = requestAnimationFrame(loop)
+}
+function stopRenderLoop() {
+  if (animFrameId) cancelAnimationFrame(animFrameId)
+  animFrameId = null
+}
+
+export function render() {
+  if (!ctx || !canvas) return
+
+  // Match canvas to CSS size. Use setTransform (absolute, not additive) so the
+  // DPR scale isn't stacked when the canvas resizes more than once.
+  const dpr = window.devicePixelRatio || 1
+  const cssW = canvas.clientWidth
+  const cssH = canvas.clientHeight
+  if (canvas.width !== cssW * dpr || canvas.height !== cssH * dpr) {
+    canvas.width = cssW * dpr
+    canvas.height = cssH * dpr
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+
+  ctx.clearRect(0, 0, cssW, cssH)
+  ctx.fillStyle = colors.bg
+  ctx.fillRect(0, 0, cssW, cssH)
+
+  ctx.save()
+  ctx.translate(transform.x, transform.y)
+  ctx.scale(transform.scale, transform.scale)
+
+  const positions = getEffectivePositions()
+  lastEffectivePositions = positions
+  const userId = uiStore?.currentUserId || 'default'
+  const collapsedCouplesSet = layoutStore?.getCollapsedCouplesSet(userId) || new Set()
+
+  if (familyStore) {
+    hiddenPersonIds = computeHiddenPersonIds(familyStore.relationships, collapsedCouplesSet)
+  }
+
+  // Draw connections first so cards always render on top of lines
+  if (familyStore) {
+    const result = drawConnections(ctx, familyStore.relationships, positions, colors, transform.scale, collapsedCouplesSet, hiddenPersonIds)
+    coupleToggleAreas = result.coupleToggleAreas
+  }
+
+  // Draw cards on top of connections
+  if (familyStore) {
+    const collapsed = layoutStore?.getCollapsedSet(userId) || new Set()
+    const collapseMemo = new Map()
+    lastVisibleIds = new Set()
+    for (const person of familyStore.persons.values()) {
+      if (hiddenPersonIds.has(person.id)) continue
+      if (isHiddenByPersonCollapse(person.id, collapsed, collapseMemo)) continue
+
+      const pos = positions.get(person.id)
+      if (!pos) continue
+      lastVisibleIds.add(person.id)
+
+      const isSelected = uiStore?.selectedPersonId === person.id ||
+        uiStore?.selectedPersonIds?.has(person.id)
+
+      drawCard(ctx, person, pos, colors, transform.scale, isSelected)
+    }
+  }
+
+  drawSnapGuides(ctx, cssW, cssH)
+
+  ctx.restore()
+
+  // Draw timeline ruler in screen space so labels stay the same size at any zoom level
+  if (uiStore?.showTimeline) drawTimelineRuler(ctx, cssW, cssH)
+}
+
+// ---- Position helpers ----
+
+function getEffectivePositions() {
+  const positions = new Map()
+  if (!familyStore || !layoutStore) return positions
+  for (const person of familyStore.persons.values()) {
+    const p = layoutStore.getPosition(person.id)
+    if (p) positions.set(person.id, p)
+  }
+  // Y = base Y (birth-year line, or a fallback for unknown DOBs) + the user's dy offset
+  const baseY = computeBaseY(positions)
+  lastBaseY = baseY
+  const result = new Map()
+  for (const [id, pos] of positions) {
+    result.set(id, { x: pos.x, y: baseY.get(id) + (pos.dy || 0) })
+  }
+  return result
+}
+
+// Base Y for each positioned person, before their dy offset. It never depends on
+// anyone's dy, so dragging one card can't shift another.
+function computeBaseY(positions) {
+  const baseY = new Map()
+  if (!familyStore) {
+    for (const [id, pos] of positions) baseY.set(id, pos.y)
+    return baseY
+  }
+
+  // Collect birth years for all positioned persons
+  const birthYears = new Map()
+  for (const person of familyStore.persons.values()) {
+    if (!positions.has(person.id)) continue
+    if (person.dob) {
+      const yr = new Date(person.dob).getFullYear()
+      if (!isNaN(yr)) birthYears.set(person.id, yr)
+    }
+  }
+
+  const years = Array.from(birthYears.values())
+  if (years.length === 0) {
+    for (const [id, pos] of positions) baseY.set(id, pos.y)
+    return baseY
+  }
+
+  const minYear = Math.min(...years)
+  const maxYear = Math.max(...years)
+  // Same formula as drawTimelineRuler
+  const yearToY = year => minYear === maxYear
+    ? 1000
+    : ((year - minYear) / (maxYear - minYear)) * 1800 + 100
+
+  // Build partner lookup: id → [partnerId, ...]
+  const partnerOf = new Map()
+  for (const rel of familyStore.relationships) {
+    if (rel.type !== 'partner') continue
+    if (!partnerOf.has(rel.personA)) partnerOf.set(rel.personA, [])
+    if (!partnerOf.has(rel.personB)) partnerOf.set(rel.personB, [])
+    partnerOf.get(rel.personA).push(rel.personB)
+    partnerOf.get(rel.personB).push(rel.personA)
+  }
+
+  // For partner pairs where both have known DOBs, average their years so they share a Y
+  const effectiveYear = new Map(birthYears)
+  const pairedWith = new Set()
+  for (const [id, partners] of partnerOf) {
+    if (pairedWith.has(id)) continue
+    for (const pid of partners) {
+      if (birthYears.has(id) && birthYears.has(pid)) {
+        const avg = (birthYears.get(id) + birthYears.get(pid)) / 2
+        effectiveYear.set(id, avg)
+        effectiveYear.set(pid, avg)
+        pairedWith.add(id)
+        pairedWith.add(pid)
+        break
+      }
+    }
+  }
+
+  // Persons with known DOB (using averaged year for coupled pairs)
+  for (const id of positions.keys()) {
+    if (effectiveYear.has(id)) baseY.set(id, yearToY(effectiveYear.get(id)))
+  }
+
+  // Iteratively resolve unknown-DOB persons (up to 20 passes):
+  // Priority 1 — match a partner's Y; Priority 2 — place above children
+  for (let pass = 0; pass < 20; pass++) {
+    let changed = false
+    for (const id of positions.keys()) {
+      if (baseY.has(id)) continue
+
+      // Try to match a partner that already has a Y
+      let resolvedY = null
+      for (const pid of partnerOf.get(id) || []) {
+        if (baseY.has(pid)) { resolvedY = baseY.get(pid); break }
+      }
+
+      // Fall back to above-children placement
+      if (resolvedY === null) {
+        let minChildY = Infinity
+        for (const childId of familyStore.getChildren(id)) {
+          if (baseY.has(childId)) minChildY = Math.min(minChildY, baseY.get(childId))
+        }
+        if (isFinite(minChildY)) resolvedY = minChildY - 280
+      }
+
+      if (resolvedY !== null) {
+        baseY.set(id, resolvedY)
+        changed = true
+      }
+    }
+    if (!changed) break
+  }
+
+  // Fallback: stored Y for anyone still unresolved (no children, no DOB)
+  for (const [id, pos] of positions) {
+    if (!baseY.has(id)) baseY.set(id, pos.y)
+  }
+
+  return baseY
+}
+
+// ---- Snap guides ----
+
+function drawSnapGuides(ctx, cssW, cssH) {
+  if (snapGuides.length === 0) return
+  const topLeft = screenToWorld(0, 0)
+  const bottomRight = screenToWorld(cssW, cssH)
+  ctx.save()
+  ctx.strokeStyle = colors.snapGuide
+  ctx.lineWidth = 1 / transform.scale
+  ctx.setLineDash([6 / transform.scale, 4 / transform.scale])
+  for (const g of snapGuides) {
+    ctx.beginPath()
+    if (g.axis === 'x') {
+      ctx.moveTo(g.value, topLeft.y)
+      ctx.lineTo(g.value, bottomRight.y)
+    } else {
+      ctx.moveTo(topLeft.x, g.value)
+      ctx.lineTo(bottomRight.x, g.value)
+    }
+    ctx.stroke()
+  }
+  ctx.restore()
+}
+
+// Adjust a drag delta so the anchor card lines up with nearby cards (left
+// edges, top edges) or with its own birth-year line. Records the guides to draw.
+function applySnapping(dx, dy) {
+  const threshold = SNAP_PX / transform.scale
+  const ax = dragAnchorStart.x + dx
+  const ay = dragAnchorStart.y + dy
+  let bestX = null
+  let bestY = null
+
+  for (const id of lastVisibleIds) {
+    if (dragMembers.has(id)) continue
+    const pos = lastEffectivePositions.get(id)
+    if (!pos) continue
+    const distX = Math.abs(pos.x - ax)
+    if (distX <= threshold && (!bestX || distX < bestX.dist)) bestX = { value: pos.x, dist: distX }
+    const distY = Math.abs(pos.y - ay)
+    if (distY <= threshold && (!bestY || distY < bestY.dist)) bestY = { value: pos.y, dist: distY }
+  }
+
+  // Snapping back onto the card's own birth-year line (dy = 0)
+  const ownBase = lastBaseY.get(dragAnchorId)
+  if (ownBase !== undefined) {
+    const dist = Math.abs(ownBase - ay)
+    if (dist <= threshold && (!bestY || dist <= bestY.dist)) bestY = { value: ownBase, dist }
+  }
+
+  snapGuides = []
+  if (bestX) {
+    dx += bestX.value - ax
+    snapGuides.push({ axis: 'x', value: bestX.value })
+  }
+  if (bestY) {
+    dy += bestY.value - ay
+    snapGuides.push({ axis: 'y', value: bestY.value })
+  }
+  return { dx, dy }
+}
+
+function isHiddenByPersonCollapse(personId, collapsed, memo = new Map()) {
+  if (!familyStore) return false
+  if (memo.has(personId)) return memo.get(personId)
+
+  const parents = familyStore.getParents(personId)
+  if (parents.length === 0) {
+    memo.set(personId, false)
+    return false
+  }
+
+  // Seed false before recursing to break any cycles.
+  memo.set(personId, false)
+
+  // Hidden only when ALL parents are hidden (collapsed or themselves hidden).
+  // If any parent is visible the person remains visible — linking a person who
+  // happens to have a collapsed ancestor elsewhere must not hide new relatives.
+  const hidden = parents.every(parentId =>
+    collapsed.has(parentId) || isHiddenByPersonCollapse(parentId, collapsed, memo)
+  )
+  memo.set(personId, hidden)
+  return hidden
+}
+
+// ---- Timeline ruler ----
+
+function drawTimelineRuler(ctx, cssW, cssH) {
+  if (!familyStore) return
+  const years = Array.from(familyStore.persons.values())
+    .map(p => p.dob ? new Date(p.dob).getFullYear() : null)
+    .filter(Boolean)
+  if (years.length === 0) return
+
+  const minY = Math.min(...years)
+  const maxY = Math.max(...years)
+  const step = (maxY - minY) > 100 ? 20 : (maxY - minY) > 50 ? 10 : 5
+
+  // Year ↔ world Y: yearToWorldY maps a calendar year to the world coordinate used
+  // in computeBaseY (same formula: 100…1900 range).
+  const yearSpan = maxY - minY || 1
+  const yearToWorldY = y => ((y - minY) / yearSpan) * 1800 + 100
+  const worldYToYear = wy => ((wy - 100) / 1800) * yearSpan + minY
+
+  // worldY → screenY (outside ctx transform — screen space only)
+  const worldToScreenY = worldY => worldY * transform.scale + transform.y
+
+  // Work out which years are visible on screen so we always fill top-to-bottom
+  const screenTopWorldY    = -transform.y / transform.scale
+  const screenBottomWorldY = (cssH - transform.y) / transform.scale
+  const visStartYear = Math.floor(worldYToYear(screenTopWorldY)    / step) * step
+  const visEndYear   = Math.ceil (worldYToYear(screenBottomWorldY) / step) * step
+
+  ctx.save()
+  ctx.strokeStyle = colors.timelineRuler
+  ctx.fillStyle = colors.timelineText
+  ctx.font = `12px sans-serif`
+  ctx.lineWidth = 1
+  ctx.textBaseline = 'bottom'
+
+  for (let y = visStartYear; y <= visEndYear; y += step) {
+    const screenY = worldToScreenY(yearToWorldY(y))
+    if (screenY < -1 || screenY > cssH + 1) continue
+
+    ctx.beginPath()
+    ctx.moveTo(0, screenY)
+    ctx.lineTo(cssW, screenY)
+    ctx.stroke()
+
+    ctx.fillText(String(y), 4, screenY - 2)
+  }
+
+  ctx.restore()
+}
+
+// ---- Coordinate helpers ----
+
+export function worldToScreen(wx, wy) {
+  return { x: wx * transform.scale + transform.x, y: wy * transform.scale + transform.y }
+}
+
+export function screenToWorld(sx, sy) {
+  return { x: (sx - transform.x) / transform.scale, y: (sy - transform.y) / transform.scale }
+}
+
+/**
+ * Hit test at screen coordinates.
+ * Returns { type: 'card', personId } | { type: 'coupleToggle', coupleKey } | null
+ */
+export function hitTest(sx, sy) {
+  const world = screenToWorld(sx, sy)
+
+  // Check couple toggle areas first (they sit on top of the line)
+  for (const area of coupleToggleAreas) {
+    const dx = world.x - area.x
+    const dy = world.y - area.y
+    if (dx * dx + dy * dy <= area.r * area.r) {
+      return { type: 'coupleToggle', coupleKey: area.coupleKey }
+    }
+  }
+
+  // Check cards — use lastEffectivePositions so hit testing matches what is
+  // actually drawn (critical in timeline mode where Y is recalculated from DOB).
+  if (!familyStore || !layoutStore || !uiStore) return null
+  const userId = uiStore.currentUserId || 'default'
+  const collapsed = layoutStore.getCollapsedSet(userId)
+
+  for (const person of familyStore.persons.values()) {
+    if (hiddenPersonIds.has(person.id)) continue
+    if (isHiddenByPersonCollapse(person.id, collapsed)) continue
+    const pos = lastEffectivePositions.get(person.id)
+    if (!pos) continue
+    if (world.x >= pos.x && world.x <= pos.x + CARD_W &&
+        world.y >= pos.y && world.y <= pos.y + CARD_H) {
+      return { type: 'card', personId: person.id }
+    }
+  }
+  return null
+}
+
+// ---- Navigation ----
+
+export function panTo(personId) {
+  if (!canvas || !layoutStore || !uiStore) return
+  // Use the effective (timeline-adjusted) position so we pan to where the card
+  // is actually drawn, not to the raw stored Y which differs in timeline mode.
+  const effective = lastEffectivePositions.get(personId) ?? getEffectivePositions().get(personId)
+  if (!effective) return
+  const cssW = canvas.clientWidth
+  const cssH = canvas.clientHeight
+  transform.x = cssW / 2 - (effective.x + CARD_W / 2) * transform.scale
+  transform.y = cssH / 2 - (effective.y + CARD_H / 2) * transform.scale
+  markDirty()
+}
+
+export function zoomIn() {
+  const cssW = canvas?.clientWidth || 800
+  const cssH = canvas?.clientHeight || 600
+  zoomToward(cssW / 2, cssH / 2, Math.min(transform.scale * 1.2, MAX_SCALE))
+}
+
+export function zoomOut() {
+  const cssW = canvas?.clientWidth || 800
+  const cssH = canvas?.clientHeight || 600
+  zoomToward(cssW / 2, cssH / 2, Math.max(transform.scale / 1.2, MIN_SCALE))
+}
+
+export function fitAll() {
+  if (!canvas || !familyStore || !layoutStore || !uiStore) return
+  // Use effective positions (timeline-adjusted Y) so the fit is accurate.
+  const effectivePositions = getEffectivePositions()
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
+  for (const person of familyStore.persons.values()) {
+    const p = effectivePositions.get(person.id)
+    if (!p) continue
+    minX = Math.min(minX, p.x); minY = Math.min(minY, p.y)
+    maxX = Math.max(maxX, p.x + CARD_W); maxY = Math.max(maxY, p.y + CARD_H)
+  }
+  if (!isFinite(minX)) return
+  const margin = 60
+  const cssW = canvas.clientWidth
+  const cssH = canvas.clientHeight
+  const newScale = Math.min(
+    (cssW - margin * 2) / (maxX - minX),
+    (cssH - margin * 2) / (maxY - minY),
+    MAX_SCALE
+  )
+  transform.scale = newScale
+  transform.x = margin - minX * newScale
+  transform.y = margin - minY * newScale
+  emitZoomIfChanged()
+  markDirty()
+}
+
+function zoomToward(sx, sy, newScale) {
+  const world = screenToWorld(sx, sy)
+  transform.scale = newScale
+  transform.x = sx - world.x * newScale
+  transform.y = sy - world.y * newScale
+  emitZoomIfChanged()
+  markDirty()
+}
+
+function emitZoomIfChanged() {
+  if (transform.scale !== lastEmittedScale) {
+    lastEmittedScale = transform.scale
+    engineEvents.emit('zoom', { scale: transform.scale })
+  }
+}
+
+export function getTransform() { return { ...transform } }
+
+// World coordinates of the centre of the visible canvas, or null before init.
+export function getViewportCenter() {
+  if (!canvas) return null
+  return screenToWorld(canvas.clientWidth / 2, canvas.clientHeight / 2)
+}
+
+export function isCardDragging() { return isDraggingCard }
+
+// ---- Event Handlers ----
+
+// Which cards move with the grabbed one: its whole branch (Alt), the current
+// multi-selection if it's part of it, or just itself.
+function startCardDrag(personId, sx, sy, branch) {
+  const selected = uiStore?.selectedPersonIds
+  let ids
+  if (branch) ids = familyStore?.getBranch(personId) || [personId]
+  else if ((selected?.size ?? 0) > 1 && selected.has(personId)) ids = Array.from(selected)
+  else ids = [personId]
+
+  dragMembers = new Map()
+  for (const id of ids) {
+    const p = layoutStore?.getPosition(id)
+    if (p) dragMembers.set(id, { x: p.x, y: p.y, dy: p.dy ?? 0 })
+  }
+  const anchorPos = lastEffectivePositions.get(personId)
+  if (!dragMembers.has(personId) || !anchorPos) {
+    dragMembers = new Map()
+    return
+  }
+  isDraggingCard = true
+  dragAnchorId = personId
+  dragAnchorStart = { ...anchorPos }
+  dragStartWorld = screenToWorld(sx, sy)
+  snapGuides = []
+}
+
+function startPan(sx, sy) {
+  isPanning = true
+  panStart = { x: sx, y: sy }
+  transformStart = { x: transform.x, y: transform.y }
+}
+
+function handleDown(sx, sy, shiftKey, isTouchHighlightOnly, altKey = false) {
+  const hit = hitTest(sx, sy)
+
+  if (hit?.type === 'coupleToggle') {
+    const userId = uiStore?.currentUserId || 'default'
+    layoutStore?.toggleCoupleCollapse(userId, hit.coupleKey)
+    return
+  }
+
+  if (hit?.type === 'card') {
+    const personId = hit.personId
+    // Cards can only be moved in arrange mode, by admins.
+    const canDrag = !!uiStore?.arrangeMode && (authStore?.isAdmin ?? false)
+    const selected = uiStore?.selectedPersonIds
+    const inMultiSelection = (selected?.size ?? 0) > 1 && selected.has(personId)
+
+    if (!shiftKey) {
+      // Grabbing a card of a multi-selection in arrange mode keeps the
+      // selection, so the whole group can be dragged.
+      if (!(canDrag && inMultiSelection)) {
+        if (isTouchHighlightOnly) {
+          uiStore?.highlightPerson(personId)
+        } else {
+          uiStore?.selectPerson(personId)
+        }
+      }
+    } else {
+      uiStore?.toggleSelectPerson(personId)
+    }
+
+    if (canDrag) startCardDrag(personId, sx, sy, altKey)
+    // Outside arrange mode, dragging on a card pans like empty canvas
+    if (!isDraggingCard) startPan(sx, sy)
+    engineEvents.emit('cardClick', { personId })
+  } else {
+    // Empty canvas — pan
+    startPan(sx, sy)
+    if (!shiftKey) uiStore?.clearSelection()
+  }
+  markDirty()
+}
+
+function onMouseDown(e) {
+  if (e.button === 2) return
+  const rect = canvas.getBoundingClientRect()
+  handleDown(e.clientX - rect.left, e.clientY - rect.top, e.shiftKey, false, e.altKey)
+}
+
+function onMouseMove(e) {
+  const rect = canvas.getBoundingClientRect()
+  const sx = e.clientX - rect.left
+  const sy = e.clientY - rect.top
+
+  if (isDraggingCard) {
+    const world = screenToWorld(sx, sy)
+    let dx = world.x - dragStartWorld.x
+    let dy = world.y - dragStartWorld.y
+    snapGuides = []
+    // Ctrl / Cmd disables snapping
+    if (!(e.ctrlKey || e.metaKey)) ({ dx, dy } = applySnapping(dx, dy))
+    // Silent: one save (and one undo entry) is made when the drag ends.
+    for (const [id, start] of dragMembers) {
+      layoutStore?.setPositionSilent(id, start.x + dx, start.y, start.dy + dy)
+    }
+    markDirty()
+  } else if (isPanning) {
+    transform.x = transformStart.x + (sx - panStart.x)
+    transform.y = transformStart.y + (sy - panStart.y)
+    markDirty()
+  }
+}
+
+function onMouseUp() {
+  const wasDragging = isDraggingCard
+  isDraggingCard = false
+  isPanning = false
+  if (!wasDragging) return
+  // Record the whole drag as one undoable move; movePeople saves immediately
+  // so the new position reaches the DB before any logout can race a debounce.
+  const moves = []
+  for (const [id, before] of dragMembers) {
+    const after = layoutStore?.getPosition(id)
+    if (after) moves.push({ id, before, after: { ...after } })
+  }
+  layoutStore?.movePeople(moves)
+  dragMembers = new Map()
+  dragAnchorId = null
+  snapGuides = []
+  markDirty()
+}
+
+function onWheel(e) {
+  e.preventDefault()
+  const rect = canvas.getBoundingClientRect()
+  const sx = e.clientX - rect.left
+  const sy = e.clientY - rect.top
+  const delta = e.deltaY > 0 ? 0.9 : 1.1
+  zoomToward(sx, sy, Math.min(Math.max(transform.scale * delta, MIN_SCALE), MAX_SCALE))
+}
+
+function onContextMenu(e) {
+  e.preventDefault()
+  const rect = canvas.getBoundingClientRect()
+  const sx = e.clientX - rect.left
+  const sy = e.clientY - rect.top
+  const hit = hitTest(sx, sy)
+  const personId = hit?.type === 'card' ? hit.personId : null
+  engineEvents.emit('contextmenu', { personId, x: e.clientX, y: e.clientY })
+}
+
+// ---- Touch (Pointer Events) ----
+
+function onPointerDown(e) {
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+  // Capture the pointer so move/up still fire if the cursor leaves the canvas
+  // mid-drag — otherwise a release-outside leaves isDraggingCard/isPanning true.
+  try { canvas?.setPointerCapture?.(e.pointerId) } catch { /* ignore */ }
+  if (pointers.size === 1) {
+    const rect = canvas.getBoundingClientRect()
+    const sx = e.clientX - rect.left
+    const sy = e.clientY - rect.top
+    if (e.pointerType === 'touch') {
+      const hit = hitTest(sx, sy)
+      const personId = hit?.type === 'card' ? hit.personId : null
+      const now = Date.now()
+      const isDoubleTap = personId && personId === lastTapPersonId && (now - lastTapTime) < DOUBLE_TAP_MS
+      if (isDoubleTap) {
+        uiStore?.selectPerson(personId)
+        lastTapTime = 0; lastTapPersonId = null
+      } else {
+        lastTapTime = now; lastTapPersonId = personId || null
+        handleDown(sx, sy, e.shiftKey, true)
+      }
+    } else {
+      onMouseDown({ button: 0, clientX: e.clientX, clientY: e.clientY, shiftKey: e.shiftKey, altKey: e.altKey })
+    }
+  } else if (pointers.size === 2) {
+    // A second finger turns the gesture into a pinch — put any dragged cards back.
+    if (isDraggingCard) {
+      for (const [id, start] of dragMembers) {
+        layoutStore?.setPositionSilent(id, start.x, start.y, start.dy)
+      }
+      dragMembers = new Map()
+      snapGuides = []
+    }
+    isDraggingCard = false; isPanning = false
+    lastPinchDist = getPinchDist()
+  }
+}
+
+function onPointerMove(e) {
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+  if (pointers.size === 2 && lastPinchDist !== null) {
+    const dist = getPinchDist()
+    const pts = Array.from(pointers.values())
+    const cx = (pts[0].x + pts[1].x) / 2
+    const cy = (pts[0].y + pts[1].y) / 2
+    const rect = canvas.getBoundingClientRect()
+    zoomToward(cx - rect.left, cy - rect.top,
+      Math.min(Math.max(transform.scale * (dist / lastPinchDist), MIN_SCALE), MAX_SCALE))
+    lastPinchDist = dist
+  } else if (pointers.size === 1) {
+    onMouseMove({ clientX: e.clientX, clientY: e.clientY, ctrlKey: e.ctrlKey, metaKey: e.metaKey })
+  }
+}
+
+function onPointerUp(e) {
+  pointers.delete(e.pointerId)
+  try { canvas?.releasePointerCapture?.(e.pointerId) } catch { /* ignore */ }
+  if (pointers.size < 2) lastPinchDist = null
+  if (pointers.size === 0) onMouseUp()
+  markDirty()
+}
+
+function getPinchDist() {
+  const pts = Array.from(pointers.values())
+  const dx = pts[0].x - pts[1].x; const dy = pts[0].y - pts[1].y
+  return Math.sqrt(dx * dx + dy * dy)
+}
+
+let resizeObserver = null
+function onWindowResize() { markDirty() }
+
+function bindEvents() {
+  if (!canvas) return
+  canvas.addEventListener('pointerdown', onPointerDown)
+  canvas.addEventListener('pointermove', onPointerMove)
+  canvas.addEventListener('pointerup', onPointerUp)
+  canvas.addEventListener('pointercancel', onPointerUp)
+  canvas.addEventListener('wheel', onWheel, { passive: false })
+  canvas.addEventListener('contextmenu', onContextMenu)
+  window.addEventListener('resize', onWindowResize)
+  if (typeof ResizeObserver !== 'undefined') {
+    resizeObserver = new ResizeObserver(() => markDirty())
+    resizeObserver.observe(canvas)
+  }
+}
+
+function unbindEvents() {
+  if (!canvas) return
+  canvas.removeEventListener('pointerdown', onPointerDown)
+  canvas.removeEventListener('pointermove', onPointerMove)
+  canvas.removeEventListener('pointerup', onPointerUp)
+  canvas.removeEventListener('pointercancel', onPointerUp)
+  canvas.removeEventListener('wheel', onWheel)
+  canvas.removeEventListener('contextmenu', onContextMenu)
+  window.removeEventListener('resize', onWindowResize)
+  if (resizeObserver) { resizeObserver.disconnect(); resizeObserver = null }
+}

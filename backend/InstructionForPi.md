@@ -1,0 +1,259 @@
+# Deploying to the Raspberry Pi
+
+## Step 1 — Find the Pi's IP and connect
+
+On your Windows machine, open a terminal and find the Pi:
+```bash
+ping raspberrypi.local
+```
+If that works, use `raspberrypi.local`. If not, log into your router and find the IP (something like `192.168.1.42`).
+
+```bash
+ssh pi@raspberrypi.local
+# or
+ssh pi@192.168.1.42
+```
+Default password is `raspberry` unless you changed it.
+
+---
+
+## Step 2 — Update the Pi and install dependencies
+
+```bash
+sudo apt update && sudo apt upgrade -y
+sudo apt install -y python3 python3-pip python3-venv git
+```
+
+Check Python version — needs 3.10+:
+```bash
+python3 --version
+```
+If it's older than 3.10, run:
+```bash
+sudo apt install -y python3.11 python3.11-venv
+```
+
+---
+
+## Step 3 — Create a dedicated user (safer than running as `pi`)
+
+```bash
+sudo useradd -m -s /bin/bash familytree
+sudo passwd familytree   # set a password
+```
+
+Switch to that user:
+```bash
+sudo su - familytree
+```
+
+---
+
+## Step 4 — Copy the code to the Pi
+
+**Option A — from your Windows machine** (run this on Windows, not on the Pi):
+```bash
+scp -r "C:\path\to\FamilyTree\backend" familytree@raspberrypi.local:/home/familytree/backend
+```
+
+**Option B — clone from Git** (if you push to GitHub first, recommended):
+```bash
+# On the Pi, as familytree user:
+git clone https://github.com/DeyanMarzev/family-tree.git
+cd family-tree/backend
+```
+
+---
+
+## Step 5 — Create the data directories
+
+```bash
+sudo mkdir -p /data/family-tree/photos
+sudo chown -R familytree:familytree /data/family-tree
+sudo chmod 750 /data/family-tree
+```
+
+---
+
+## Step 6 — Set up the Python virtual environment
+
+```bash
+cd /home/familytree/backend   # or FamilyTree/backend if you used git
+python3 -m venv venv
+venv/bin/pip install --upgrade pip
+venv/bin/pip install -r requirements.txt
+```
+
+This will take a few minutes on the Pi — Pillow and bcrypt compile native extensions.
+
+---
+
+## Step 7 — Create the `.env` file     #got to here!
+
+```bash
+# Generate a secure secret key:
+python3 -c "import secrets; print(secrets.token_hex(32))"
+```
+
+Copy that output, then:
+```bash
+nano .env
+```
+
+Paste this, filling in your values:
+```
+SECRET_KEY=<paste-the-key-you-generated-above>
+DB_PATH=/data/family-tree/family.db
+PHOTO_DIR=/data/family-tree/photos
+CORS_ORIGINS=["http://localhost:5173","https://tree.deyan.uk"]
+ACCESS_TOKEN_EXPIRE_MINUTES=1440
+REFRESH_TOKEN_EXPIRE_DAYS=30
+```
+
+Save with `Ctrl+O`, `Enter`, `Ctrl+X`. Then lock down the file:
+```bash
+chmod 600 .env
+```
+
+---
+
+## Step 8 — Create the first admin user   # now here
+
+```bash
+venv/bin/python scripts/seed_admin.py \
+  --username deyan \
+  --password "<choose-a-strong-password>" \
+  --display-name "Деян"
+```
+
+You should see: `Admin user 'deyan' created with id ...`
+
+---
+
+## Step 9 — Test it runs   # up to here!
+
+```bash
+venv/bin/uvicorn main:app --host 127.0.0.1 --port 8000
+```
+
+Open another terminal, SSH into the Pi, and test:
+```bash
+curl http://127.0.0.1:8000/api/health
+# Should return: {"status":"ok"}
+```
+
+Press `Ctrl+C` to stop it.
+
+---
+
+## Step 10 — Install as a systemd service (runs on boot, auto-restarts)
+
+Copy the service file:
+```bash
+sudo cp /home/familytree/backend/family-tree.service /etc/systemd/system/
+```
+
+Open it and check the paths match your setup:
+```bash
+sudo nano /etc/systemd/system/family-tree.service
+```
+
+Make sure `WorkingDirectory` and `ExecStart` point to where your code actually lives. Then enable and start:
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable family-tree
+sudo systemctl start family-tree
+```
+
+Check it's running:
+```bash
+sudo systemctl status family-tree
+# Should show: Active: active (running)
+```
+
+Check logs if something is wrong:
+```bash
+sudo journalctl -u family-tree -f
+```
+
+---
+
+## Step 11 — Set up Cloudflare Tunnel
+
+This exposes the Pi's port 8000 to `tree.deyan.uk/api` without opening ports on your router.
+
+Install cloudflared:
+```bash
+curl -L https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-arm64.deb -o cloudflared.deb
+sudo dpkg -i cloudflared.deb
+```
+
+Authenticate (this opens a browser link — paste it on your Windows machine):
+```bash
+cloudflared tunnel login
+```
+
+Create the tunnel:
+```bash
+cloudflared tunnel create family-tree
+```
+
+Create the config file:
+```bash
+nano ~/.cloudflared/config.yml
+```
+
+```yaml
+tunnel: <paste-the-tunnel-id-from-above>
+credentials-file: /home/familytree/.cloudflared/<tunnel-id>.json
+
+ingress:
+  - hostname: tree.deyan.uk
+    path: /api
+    service: http://localhost:8000
+  - hostname: tree.deyan.uk
+    service: http_status:404
+```
+
+Route DNS (run once):
+```bash
+cloudflared tunnel route dns family-tree tree.deyan.uk
+```
+
+Install cloudflared as a service:
+```bash
+sudo cloudflared service install
+sudo systemctl start cloudflared
+sudo systemctl enable cloudflared
+```
+
+---
+
+## Verify everything works end-to-end
+
+From your Windows machine (not the Pi):
+```bash
+curl https://tree.deyan.uk/api/health
+# {"status":"ok"}
+
+curl -X POST https://tree.deyan.uk/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"deyan","password":"your-strong-password"}'
+# Returns {"access_token":"...","refresh_token":"..."}
+```
+
+The API docs are at `https://tree.deyan.uk/api/docs` (Swagger UI).
+
+---
+
+## Quick reference — useful commands on the Pi
+
+| Task | Command |
+|------|---------|
+| Check service status | `sudo systemctl status family-tree` |
+| View live logs | `sudo journalctl -u family-tree -f` |
+| Restart after code changes | `sudo systemctl restart family-tree` |
+| Stop the service | `sudo systemctl stop family-tree` |
+| DB location | `/data/family-tree/family.db` |
+| Backup the DB | `cp /data/family-tree/family.db ~/backup-$(date +%Y%m%d).db` |

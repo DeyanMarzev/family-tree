@@ -1,0 +1,42 @@
+# ---- Secrets: never commit ----
+.env
+.env.*
+!.env.example
+!.env.*.example
+# frontend/.env only holds the public API address, so it is kept
+!frontend/.env
+
+# ---- Family data: never commit ----
+backend/local-data/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+Start.json
+backups/
+*-backup*.zip
+*-export*.json
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+.pytest_cache/
+
+# ---- Node / build output ----
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# ---- Editors and tools ----
+.claude/settings.local.json
+**/.claude/settings.local.json
+.codex
+.vs/
+.idea/
+.DS_Store
+Thumbs.db
+*.log

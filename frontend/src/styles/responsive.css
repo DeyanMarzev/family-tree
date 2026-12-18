@@ -1,0 +1,50 @@
+/* Responsive breakpoints */
+
+/* Tablet: 768px – 1024px */
+@media (max-width: 1024px) {
+  :root {
+    --panel-width: 320px;
+    --toolbar-height: 48px;
+  }
+
+  .detail-panel {
+    position: absolute;
+    top: 0;
+    left: 0;
+    height: 100%;
+    z-index: 30;
+    box-shadow: 4px 0 24px rgba(0,0,0,0.2);
+  }
+
+  .toolbar-logo {
+    display: none;
+  }
+}
+
+/* Mobile: < 768px */
+@media (max-width: 767px) {
+  :root {
+    --panel-width: 100vw;
+    --toolbar-height: 44px;
+  }
+
+  .detail-panel {
+    width: 100vw !important;
+  }
+
+  .toolbar-btn span {
+    display: none;
+  }
+
+  .toolbar-btn {
+    padding: 6px;
+  }
+
+  .zoom-display {
+    display: none;
+  }
+
+  .toolbar-divider {
+    display: none;
+  }
+}
