@@ -23,6 +23,24 @@ export function clearTokens() {
   setPhotoToken(null)
 }
 
+// Tell the server to end this browser's session, then forget the tokens.
+// Best effort: the tokens are cleared even if the server can't be reached.
+export function endSession() {
+  const refresh = getRefreshToken()
+  const access = getAccessToken()
+  clearTokens()
+  if (!refresh && !access) return
+  fetch(`${BASE}/auth/logout`, {
+    method: 'POST',
+    keepalive: true,   // still sent if the page is closing
+    headers: {
+      'Content-Type': 'application/json',
+      ...(access ? { Authorization: `Bearer ${access}` } : {}),
+    },
+    body: JSON.stringify({ refresh_token: refresh }),
+  }).catch(() => { /* offline: the session runs out on its own */ })
+}
+
 // ---- Token refresh ----
 
 let _refreshPromise = null  // deduplicate concurrent refresh attempts
@@ -114,6 +132,7 @@ async function apiFetch(path, options = {}) {
       try { detail = (await res.json()).detail ?? detail } catch { /* ignore */ }
       const err = new Error(formatDetail(detail))
       err.status = res.status
+      err.retryAfter = Number(res.headers.get('Retry-After')) || 0
       throw err
     }
 

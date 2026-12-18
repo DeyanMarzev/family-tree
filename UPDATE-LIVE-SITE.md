@@ -1,6 +1,6 @@
 # Updating the live site (one time, December 2026)
 
-This brings tree.deyan.uk up to date with everything on GitHub: import safety copies, full backup download, photos behind login, nightly backups. It also changes how updates arrive from now on:
+This brings tree.deyan.uk up to date with everything on GitHub: import safety copies, full backup download, photos behind login, nightly backups, the fixed panel features (history, timeline, partner details, coordinates, formatted notes), limits on failed logins, and logging out that really ends the session. It also changes how updates arrive from now on:
 
 | | Before | After |
 |---|---|---|
@@ -113,7 +113,7 @@ EOF
 sudo grep -c '^SECRET_KEY=' "$ENVF"     # should print 1
 ```
 
-Everyone (you included) will need to log in again after B6.
+Everyone (you included) will need to log in again after B6. The backend now refuses to start without a proper `SECRET_KEY`, so if B6 fails, check this step first: `sudo grep -c '^SECRET_KEY=.\{32,\}' /home/familytree/FamilyTree/backend/.env` should print 1.
 
 **B6. Point the service at the new folder and start it.**
 
@@ -174,6 +174,12 @@ sudo rm /home/familytree/.cloudflared/config.yml           # unused: the tunnel 
 In Cloudflare, delete the old wrangler Pages project (Workers & Pages → old project → Settings → Delete).
 
 Keep `/mnt/ssd/family-tree/before-git-update-….tgz` for a few months.
+
+---
+
+## Optional — Cloudflare Access
+
+A second login gate in front of tree.deyan.uk (one-time codes by email, like home.deyan.uk). Steps: `backend/InstructionForPi.md` → "Optional: Cloudflare Access in front of the website".
 
 ---
 

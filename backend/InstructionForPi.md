@@ -110,6 +110,8 @@ ACCESS_TOKEN_EXPIRE_MINUTES=1440
 REFRESH_TOKEN_EXPIRE_DAYS=30
 ```
 
+The server refuses to start without a `SECRET_KEY` (or with the example one), so this step can't be skipped.
+
 Save with `Ctrl+O`, `Enter`, `Ctrl+X`. Then lock down the file:
 ```bash
 chmod 600 .env
@@ -369,4 +371,17 @@ Then add `BACKUP_RCLONE_REMOTE=gdrive:family-tree-backups` to `.env` and run a b
 ### Optional: be told when a backup fails
 
 Create a check on healthchecks.io (period 1 day, grace 2 hours), and add its ping URL as `BACKUP_HEALTHCHECK_URL=https://hc-ping.com/…` in `.env`. Each backup pings it; a failure pings `…/fail` with the reason, and a night with no backup at all also alerts you.
+
+---
+
+## Optional: Cloudflare Access in front of the website
+
+The app has its own login, failed-login limits and sessions. Cloudflare Access adds a second gate in front of `tree.deyan.uk`, so strangers don't even see the login page. Family members get a one-time code by email before the app's own login. You already use it for `home.deyan.uk`.
+
+1. Cloudflare dashboard → **Zero Trust** → **Access** → **Applications** → **Add an application** → **Self-hosted**.
+2. Application domain: `tree.deyan.uk`. Session duration: e.g. 1 month, so people aren't asked every day.
+3. Policy: **Allow**, Include → **Emails** → the family's email addresses (one per person).
+4. Login method: **One-time PIN** (no accounts needed).
+
+Protect only `tree.deyan.uk`, not `api.deyan.uk`. The website calls the API from another address, and Access blocks those calls unless you also set up its CORS options; the API is already behind the app's login. To let someone in, add their email to the policy; to remove them, take it out (and delete or change their app user).
 

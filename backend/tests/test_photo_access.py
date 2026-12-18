@@ -5,7 +5,7 @@ import io
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from jose import jwt
+import jwt
 from PIL import Image
 
 
@@ -84,13 +84,15 @@ def test_bad_passes_are_refused(client, auth_headers, photo_dir, kind):
     tokens = _login(client)
     uid = client.get("/api/auth/me", headers=auth_headers).json()["id"]
     past = datetime.now(timezone.utc) - timedelta(minutes=1)
+    # A live session id, so these fail for being expired / wrongly signed only
+    sid = jwt.decode(tokens["photo_token"], options={"verify_signature": False})["sid"]
     t = {
         "garbage": "not-a-token",
         # Access/refresh tokens must not work as links: those would leak a full login
         "access token in link": tokens["access_token"],
         "refresh token": tokens["refresh_token"],
-        "expired pass": jwt.encode({"sub": uid, "type": "photo", "exp": past}, settings.SECRET_KEY, algorithm="HS256"),
-        "wrong key": jwt.encode({"sub": uid, "type": "photo"}, "someone-elses-key", algorithm="HS256"),
+        "expired pass": jwt.encode({"sub": uid, "sid": sid, "type": "photo", "exp": past}, settings.SECRET_KEY, algorithm="HS256"),
+        "wrong key": jwt.encode({"sub": uid, "sid": sid, "type": "photo", "exp": past + timedelta(hours=1)}, "someone-elses-key", algorithm="HS256"),
     }[kind]
     assert client.get(url, params={"t": t}).status_code == 401
 

@@ -4,10 +4,11 @@ import os
 from pathlib import Path
 from typing import List
 
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
+    # Must be set in .env: the server refuses to start with this example value
     SECRET_KEY: str = "change-me-in-production"
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 1440   # 24 hours
@@ -16,6 +17,12 @@ class Settings(BaseSettings):
     # Only opens photos. Outlives the access token by an hour so photos keep
     # loading until the app's next token refresh hands out a new pass.
     PHOTO_TOKEN_EXPIRE_MINUTES: int = 1440 + 60
+
+    # Failed logins: after this many from one address for one username (or for
+    # any usernames), that address waits LOGIN_LOCKOUT_MINUTES.
+    LOGIN_MAX_FAILURES: int = 5
+    LOGIN_MAX_FAILURES_PER_IP: int = 20
+    LOGIN_LOCKOUT_MINUTES: int = 15
 
     DB_PATH: str = "/data/family-tree/family.db"
     PHOTO_DIR: str = "/data/family-tree/photos"
@@ -42,9 +49,7 @@ class Settings(BaseSettings):
 
     CORS_ORIGINS: List[str] = ["http://localhost:5173", "https://tree.deyan.uk"]
 
-    class Config:
-        env_file = ".env"
-        env_file_encoding = "utf-8"
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 
 
 settings = Settings()

@@ -1,7 +1,8 @@
 import { defineStore } from 'pinia'
 import { ref, computed, onMounted } from 'vue'
-import { api, setTokens, clearTokens, getAccessToken } from '@/services/api'
+import { api, setTokens, clearTokens, endSession, getAccessToken } from '@/services/api'
 import { photoToken, setPhotoToken } from '@/services/photoAccess'
+import { i18n } from '@/i18n'
 
 export const useAuthStore = defineStore('auth', () => {
   const currentUser = ref(null)
@@ -23,7 +24,16 @@ export const useAuthStore = defineStore('auth', () => {
       }
       return true
     } catch (err) {
-      loginError.value = err.message || 'Login failed'
+      const t = i18n.global.t
+      if (err.status === 429) {
+        loginError.value = err.retryAfter
+          ? t('login.tooManyAttempts', { minutes: Math.ceil(err.retryAfter / 60) })
+          : t('login.tooManyAttemptsLater')
+      } else if (err.status === 401) {
+        loginError.value = t('login.invalidCredentials')
+      } else {
+        loginError.value = err.message || 'Login failed'
+      }
       return false
     } finally {
       loading.value = false
@@ -32,7 +42,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   function logout() {
     currentUser.value = null
-    clearTokens()
+    endSession()
   }
 
   async function restoreSession() {

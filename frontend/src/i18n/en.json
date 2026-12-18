@@ -9,7 +9,10 @@
     "password": "Password",
     "passwordPlaceholder": "Enter your password",
     "loginButton": "Login",
-    "loggingIn": "Logging in..."
+    "loggingIn": "Logging in...",
+    "invalidCredentials": "Wrong username or password.",
+    "tooManyAttempts": "Too many failed attempts. Try again in {minutes} min.",
+    "tooManyAttemptsLater": "Too many failed attempts. Try again later."
   },
   "welcome": {
     "title": "Welcome to Family Tree",

@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 import os
 os.environ.setdefault("DB_PATH", ":memory:")
 os.environ.setdefault("PHOTO_DIR", "/tmp/family-tree-test-photos")
-os.environ.setdefault("SECRET_KEY", "test-secret-key")
+os.environ.setdefault("SECRET_KEY", "test-secret-key-only-for-the-test-suite-0123456789")
 os.environ.setdefault("CORS_ORIGINS", '["http://localhost:5173"]')
 
 import database
@@ -46,6 +46,14 @@ def reset_db():
     database.get_raw_connection = original_get_raw
     conn.close()
     database._local.conn = None
+
+
+@pytest.fixture(autouse=True)
+def reset_login_limiter():
+    from services.login_limiter import limiter
+    limiter.reset()
+    yield
+    limiter.reset()
 
 
 @pytest.fixture(autouse=True)

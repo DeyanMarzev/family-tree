@@ -43,6 +43,8 @@ CORS_ORIGINS=["http://localhost:5173"]
 VITE_API_URL=http://localhost:8000/api
 ```
 
+A short key like this is fine locally: the backend only prints a warning. With no key at all it refuses to start.
+
 > Never copy `backend/.env` to the Pi. The Pi has its own `.env` with the real secret key and `/data/family-tree` paths.
 
 ### 3. Create a local admin user (WSL)
@@ -149,7 +151,10 @@ Export, then import the same file. People, photos and card positions all come ba
 |---|---|
 | `venv/bin/pip: No such file or directory` | Use the `~/.venvs/familytree` environment (step 1), or run `python -m ensurepip --upgrade` |
 | Login says "Invalid credentials" | The local database has no users: run the `seed_admin.py` step |
-| Login fails with a server error | Check `bcrypt` is 4.0.1: `~/.venvs/familytree/bin/pip install "bcrypt==4.0.1"` |
+| `ModuleNotFoundError: No module named 'jwt'` | The libraries changed (Dec 2026): `~/.venvs/familytree/bin/pip install -r requirements.txt` |
+| Backend won't start: "SECRET_KEY is not set" | Add `SECRET_KEY=...` to `backend/.env` (any text locally) |
+| "Too many failed login attempts" | Wait 15 minutes, or restart the backend (the count is kept in memory) |
+| Logged out after updating | Expected once: logins from before the update stop working |
 | You see your real data locally | You started the frontend with `npm run dev`. Use `npx vite --mode localtest` |
 | `Cannot find native binding` when running Vite in WSL | Run the frontend from Windows PowerShell, not WSL |
 | Backend won't start: error parsing `CORS_ORIGINS` | It must be a JSON list: `CORS_ORIGINS=["http://localhost:5173"]` |

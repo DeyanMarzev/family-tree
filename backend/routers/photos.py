@@ -16,6 +16,7 @@ from fastapi.responses import FileResponse
 from config import settings
 from database import get_db
 from services.auth_service import decode_token
+from services.session_service import user_for_session
 
 router = APIRouter(prefix="/photos", tags=["photos"])
 
@@ -34,9 +35,10 @@ def _user_from_request(request: Request, t: str | None) -> str | None:
             payload = decode_token(auth[7:].strip(), expected_type="access")
     if payload is None:
         return None
-    # The user must still exist: a deleted user's pass stops working at once.
+    # The session must still be live: after logout, a password change or
+    # deleting the user, the pass stops working at once.
     with get_db() as db:
-        row = db.execute("SELECT id FROM users WHERE id = ?", (payload["sub"],)).fetchone()
+        row = user_for_session(db, payload["sub"], payload["sid"])
     return row["id"] if row else None
 
 

@@ -9,6 +9,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from database import get_db
 from services.auth_service import decode_token
+from services.session_service import user_for_session
 
 _bearer = HTTPBearer(auto_error=False)
 
@@ -18,6 +19,7 @@ class CurrentUser:
     id: str
     username: str
     role: str
+    session_id: str
 
 
 def get_current_user(
@@ -30,16 +32,15 @@ def get_current_user(
     if not payload:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid or expired token")
 
-    # Read the role from the DB, not the token, so demoted or deleted users
-    # lose access immediately instead of when the token expires.
+    # Read the role from the DB, not the token, so demoted users lose rights at
+    # once; and the session must still be live, so logging out, a password
+    # change or deleting the user ends access at once too.
     with get_db() as db:
-        row = db.execute(
-            "SELECT id, username, role FROM users WHERE id = ?", (payload["sub"],)
-        ).fetchone()
+        row = user_for_session(db, payload["sub"], payload["sid"])
     if not row:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "User no longer exists")
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Session ended. Please log in again.")
 
-    return CurrentUser(id=row["id"], username=row["username"], role=row["role"])
+    return CurrentUser(id=row["id"], username=row["username"], role=row["role"], session_id=payload["sid"])
 
 
 def require_roles(*roles: str) -> Callable:

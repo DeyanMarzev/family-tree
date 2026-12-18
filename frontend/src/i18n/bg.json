@@ -9,7 +9,10 @@
     "password": "Парола",
     "passwordPlaceholder": "Въведете парола",
     "loginButton": "Влез",
-    "loggingIn": "Влизане..."
+    "loggingIn": "Влизане...",
+    "invalidCredentials": "Грешно потребителско име или парола.",
+    "tooManyAttempts": "Твърде много неуспешни опити. Опитайте отново след {minutes} мин.",
+    "tooManyAttemptsLater": "Твърде много неуспешни опити. Опитайте отново по-късно."
   },
   "welcome": {
     "title": "Добре дошли в Семейното дърво",

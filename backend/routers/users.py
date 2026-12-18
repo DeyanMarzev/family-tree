@@ -5,15 +5,22 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from database import get_db, rows_to_list, row_to_dict
 from middleware.auth_middleware import CurrentUser, get_current_user, require_roles
-from services.auth_service import hash_password
+from services.auth_service import MAX_PASSWORD_BYTES, hash_password
+from services.session_service import end_user_sessions
 
 router = APIRouter(prefix="/users", tags=["users"])
 
 _admin = Depends(require_roles("admin"))
+
+
+def _password_fits(value):
+    if value is not None and len(value.encode("utf-8")) > MAX_PASSWORD_BYTES:
+        raise ValueError(f"Password is too long (at most {MAX_PASSWORD_BYTES} bytes)")
+    return value
 
 
 class UserCreate(BaseModel):
@@ -22,11 +29,15 @@ class UserCreate(BaseModel):
     role: str = Field(pattern="^(admin|editor|viewer)$")
     password: str = Field(min_length=6)
 
+    _check_password = field_validator("password")(_password_fits)
+
 
 class UserUpdate(BaseModel):
     display_name: Optional[str] = None
     role: Optional[str] = Field(default=None, pattern="^(admin|editor|viewer)$")
     password: Optional[str] = Field(default=None, min_length=6)
+
+    _check_password = field_validator("password")(_password_fits)
 
 
 @router.get("")
@@ -87,6 +98,10 @@ def update_user(user_id: str, body: UserUpdate, current: CurrentUser = _admin):
                 f"UPDATE users SET {set_clause} WHERE id = ?",
                 (*updates.values(), user_id),
             )
+        # A new password logs that user out everywhere (an admin changing
+        # their own password stays logged in on this browser)
+        if body.password is not None:
+            end_user_sessions(db, user_id, keep=current.session_id if user_id == current.id else None)
 
         row = db.execute(
             "SELECT id, username, display_name, role, created_at FROM users WHERE id = ?",
