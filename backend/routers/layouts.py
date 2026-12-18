@@ -55,6 +55,27 @@ def canonical_admin_id(db) -> str:
     return row["id"] if row else None
 
 
+def hand_over_positions(db, from_id: str | None, to_id: str | None) -> None:
+    """The shared arrangement is stored under the first admin. When that
+    changes (the first admin is deleted or stops being an admin), copy the
+    positions to the new first admin, or everyone's arrangement would vanish."""
+    if not from_id or not to_id or from_id == to_id:
+        return
+    db.execute(
+        """
+        INSERT INTO user_layouts (user_id, person_id, position_x, position_y, offset_y, has_position)
+        SELECT ?, person_id, position_x, position_y, offset_y, 1
+        FROM user_layouts WHERE user_id = ? AND has_position = 1
+        ON CONFLICT(user_id, person_id) DO UPDATE SET
+            position_x = excluded.position_x,
+            position_y = excluded.position_y,
+            offset_y = excluded.offset_y,
+            has_position = 1
+        """,
+        (to_id, from_id),
+    )
+
+
 @router.get("")
 def get_layout(user: CurrentUser = Depends(get_current_user)):
     with get_db() as db:

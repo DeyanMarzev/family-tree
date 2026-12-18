@@ -234,6 +234,7 @@
         </div>
       </div>
 
+      <div class="panel-conflict" v-if="panelConflict">{{ panelConflict }}</div>
       <div class="panel-error" v-if="saveError">{{ saveError }}</div>
 
       <div class="panel-footer" v-if="auth.canEdit">
@@ -272,6 +273,7 @@ import AuditHistory from './AuditHistory.vue'
 import { photoSrc } from '@/services/photoAccess'
 import { parseCoordinates, formatCoordinates, mapUrl } from '@/utils/coordinates'
 import { renderMarkdown } from '@/utils/markdown'
+import { useChangesStore } from '@/stores/changes'
 
 const emit = defineEmits(['navigate'])
 
@@ -312,6 +314,46 @@ const notesHtml = computed(() => renderMarkdown(draft.value.notes || ''))
 const canSave = computed(() => (dirty.value || !!profilePhotoDraft.value) && !coordsInvalid.value)
 const saveError = ref('')
 
+// The person as they were when this edit started. Saving sends only the
+// fields that differ from it (with its values, so the server can tell if
+// someone else changed the same field meanwhile).
+const baseline = ref(null)
+// Warning when someone else changed a field this edit also changes
+const panelConflict = ref('')
+
+// Panel fields that can be edited, and how to compare them
+const EDIT_KEYS = [
+  'firstName', 'middleName', 'lastName', 'displayName', 'gender', 'dob', 'dod',
+  'deceased', 'placeOfBirth', 'placeOfResidence', 'notes',
+]
+const sameValue = (a, b) => (a ?? '') === (b ?? '') || (a === false && !b) || (b === false && !a)
+
+// Someone else's change arrived while this panel has unsaved edits: take
+// their values for fields the user hasn't touched, and flag fields both
+// changed (the user's value stays; Save then replaces theirs).
+function rebaseDraft(fresh) {
+  const old = baseline.value || fresh
+  const clashes = []
+  for (const key of EDIT_KEYS) {
+    const mine = draft.value[key]
+    if (sameValue(fresh[key], old[key])) continue
+    if (sameValue(mine, old[key])) draft.value[key] = fresh[key]
+    else if (!sameValue(mine, fresh[key])) clashes.push({ label: t(`panel.${key === 'deceased' ? 'deceased' : key}`), value: fresh[key] })
+  }
+  const wasText = formatCoordinates(old.coordinates)
+  const nowText = formatCoordinates(fresh.coordinates)
+  if (wasText !== nowText) {
+    if (coordsText.value === wasText) coordsText.value = nowText
+    else if (coordsText.value !== nowText) clashes.push({ label: t('panel.coordinates'), value: nowText })
+  }
+  baseline.value = fresh
+  if (clashes.length) {
+    panelConflict.value = t('conflicts.panel', {
+      values: clashes.map(c => `${c.label}: ${c.value === true ? t('audit.yes') : c.value === false ? t('audit.no') : (c.value || '—')}`).join('; '),
+    })
+  }
+}
+
 watch(person, (p, prev) => {
   if (!p) return
   // Only reset the draft when switching to a different person. Otherwise the
@@ -324,15 +366,20 @@ watch(person, (p, prev) => {
       profilePhotoDraft.value = null
     }
     draft.value = { ...p }
+    baseline.value = p
     coordsText.value = formatCoordinates(p.coordinates)
     editingNotes.value = false
     dirty.value = false
     saveError.value = ''
+    panelConflict.value = ''
   } else if (!dirty.value) {
     // Same person, no local edits — pick up server-side changes (e.g. photos,
     // modifiedHistory) without trampling user typing.
     draft.value = { ...p }
+    baseline.value = p
     coordsText.value = formatCoordinates(p.coordinates)
+  } else {
+    rebaseDraft(p)
   }
 }, { immediate: true })
 
@@ -413,8 +460,18 @@ async function save() {
   if (coordsInvalid.value) return
   if (dirty.value) {
     try {
-      await family.updatePerson(ui.selectedPersonId, { ...draft.value, coordinates: coordsParsed.value })
+      await family.updatePerson(
+        ui.selectedPersonId,
+        { ...draft.value, coordinates: coordsParsed.value },
+        baseline.value,
+      )
     } catch (err) {
+      if (err.status === 412) {
+        // Someone else changed a field this edit changes: load their version
+        // (the watcher above merges it and shows what clashed)
+        try { await useChangesStore().refreshFromServer() } catch { saveError.value = err.message }
+        return
+      }
       console.error('Save failed:', err.message)
       saveError.value = err.message
       return
@@ -434,6 +491,7 @@ async function save() {
   dirty.value = false
   editingNotes.value = false
   saveError.value = ''
+  panelConflict.value = ''
 }
 
 function deletePerson() {
@@ -661,6 +719,16 @@ async function unlinkPerson(relatedId, role) {
   margin-top: 4px;
   font-size: 12px;
   color: var(--accent);
+}
+
+.panel-conflict {
+  margin: 0 16px 8px;
+  padding: 8px 12px;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  border-radius: 6px;
+  font-size: 13px;
+  color: var(--text-primary);
 }
 
 .panel-error {

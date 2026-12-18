@@ -55,9 +55,9 @@
       <button
         class="toolbar-btn btn-save"
         :class="{ dirty: changes.isDirty }"
-        :disabled="!changes.isDirty || changes.saving"
+        :disabled="!changes.isDirty || changes.saving || changes.conflicts.length > 0"
         @click="changes.save()"
-        :title="$t('toolbar.saveHint')"
+        :title="changes.conflicts.length ? $t('conflicts.saveBlocked') : $t('toolbar.saveHint')"
       >
         💾 <span>{{ changes.saving ? $t('toolbar.saving') : $t('toolbar.save') }}</span>
         <span v-if="changes.isDirty && !changes.saving">({{ changes.count }})</span>

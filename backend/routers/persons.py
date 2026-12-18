@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Optional
+from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from pydantic import BaseModel
@@ -39,6 +39,12 @@ class PersonUpdate(PersonCreate):
     firstName: Optional[str] = None
     gender: Optional[str] = None
     deceased: Optional[bool] = None
+
+
+class PersonEdit(PersonUpdate):
+    """PUT body: the fields to change, plus optionally what they looked like
+    when the edit started (412 if someone else changed them meanwhile)."""
+    base: Optional[Dict[str, Any]] = None
 
 
 
@@ -127,13 +133,12 @@ def create_person(
 @router.put("/{person_id}")
 def update_person(
     person_id: str,
-    body: PersonUpdate,
+    body: PersonEdit,
     user: CurrentUser = Depends(require_roles("editor", "admin")),
 ):
+    fields = {f: getattr(body, f) for f in body.model_fields_set if f != "base"}
     with get_db() as db:
-        tree_service.update_person(
-            db, user.id, person_id, {f: getattr(body, f) for f in body.model_fields_set}
-        )
+        tree_service.update_person(db, user.id, person_id, fields, body.base)
 
         row = db.execute("SELECT * FROM persons WHERE id = ?", (person_id,)).fetchone()
         photos = db.execute(

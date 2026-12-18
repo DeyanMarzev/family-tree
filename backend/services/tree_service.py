@@ -28,6 +28,58 @@ REL_COLUMNS = {
 }
 
 
+# ---- Edit conflicts -------------------------------------------------------------
+#
+# An update may say what each field looked like when the editor started
+# ("base", API field names). If someone else has changed one of those fields
+# since, the update is refused with 412 instead of silently overwriting their
+# change. Without a base (older clients, scripts) there is no check.
+
+EDIT_CONFLICT = 412
+
+_FIELD_LABELS = {
+    "firstName": "first name", "secondName": "middle name", "thirdName": "last name",
+    "displayName": "display name", "dob": "date of birth", "dod": "date of death",
+    "placeOfBirth": "place of birth", "currentResidence": "place of residence",
+    "coordinatesLat": "latitude", "coordinatesLng": "longitude", "photoUrl": "profile photo",
+    "gender": "gender", "notes": "notes", "deceased": "deceased",
+    "status": "status", "marriageDate": "marriage date", "divorceDate": "end date",
+}
+
+
+def _norm(value):
+    """Compare stored and sent values loosely: "" = null, true = 1, 1.0 = 1."""
+    if value is None or value == "":
+        return None
+    if isinstance(value, bool):
+        return int(value)
+    if isinstance(value, (int, float)):
+        return float(value)
+    return value
+
+
+def _check_base(current: dict, columns: dict, fields: dict, base: dict | None, what: str) -> None:
+    """current: the DB row; columns: API field -> column; fields: the update."""
+    if not base:
+        return
+    changed = [
+        f for f in fields
+        if f in base and f in columns and _norm(current[columns[f]]) != _norm(base[f])
+    ]
+    if changed:
+        names = ", ".join(_FIELD_LABELS.get(f, f) for f in changed)
+        raise HTTPException(
+            EDIT_CONFLICT,
+            f"Someone else changed {what}'s {names} while you were editing. "
+            "Reload to see their version.",
+        )
+
+
+def _person_label(row) -> str:
+    name = row["display_name"] or " ".join(filter(None, [row["first_name"], row["third_name"]]))
+    return name or "this person"
+
+
 def _check_status(status) -> None:
     if status is not None and status not in REL_STATUSES:
         raise HTTPException(422, f"status must be one of {', '.join(REL_STATUSES)}")
@@ -94,11 +146,15 @@ def create_person(db: sqlite3.Connection, user_id: str, data: dict, person_id: s
     return person_id
 
 
-def update_person(db: sqlite3.Connection, user_id: str, person_id: str, fields: dict) -> None:
-    """fields: only the API fields being changed (an explicit None clears)."""
+def update_person(
+    db: sqlite3.Connection, user_id: str, person_id: str, fields: dict, base: dict | None = None,
+) -> None:
+    """fields: only the API fields being changed (an explicit None clears).
+    base: what those fields looked like when the edit started (see above)."""
     old_row = db.execute("SELECT * FROM persons WHERE id = ?", (person_id,)).fetchone()
     if not old_row:
         raise HTTPException(404, "Person not found")
+    _check_base(old_row, PERSON_COLUMNS, fields, base, _person_label(old_row))
 
     updates = {PERSON_COLUMNS[f]: v for f, v in fields.items() if f in PERSON_COLUMNS}
 
@@ -188,11 +244,15 @@ def create_relationship(db: sqlite3.Connection, user_id: str, data: dict, rel_id
     return rel_id
 
 
-def update_relationship(db: sqlite3.Connection, rel_id: str, fields: dict) -> None:
+def update_relationship(
+    db: sqlite3.Connection, rel_id: str, fields: dict, base: dict | None = None,
+) -> None:
     """fields: only the API fields being changed (status, marriageDate,
     divorceDate); an explicit None or "" clears the field."""
-    if not db.execute("SELECT 1 FROM relationships WHERE id = ?", (rel_id,)).fetchone():
+    row = db.execute("SELECT * FROM relationships WHERE id = ?", (rel_id,)).fetchone()
+    if not row:
         raise HTTPException(404, "Relationship not found")
+    _check_base(row, REL_COLUMNS, fields, base, "this link")
     updates = {REL_COLUMNS[f]: (v or None) for f, v in fields.items() if f in REL_COLUMNS}
     _check_status(updates.get("status"))
     if not updates:

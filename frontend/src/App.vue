@@ -19,6 +19,9 @@
       <button class="save-error-close" @click="ui.saveError = ''" :title="$t('panel.close')">✕</button>
     </div>
 
+    <!-- Someone else changed what the admin's draft also changes -->
+    <ConflictBar />
+
     <div class="app-main">
       <!-- Detail panel -->
       <DetailPanel @navigate="onNavigate" />
@@ -58,6 +61,7 @@ import TreeCanvas from '@/components/TreeCanvas.vue'
 import ContextMenu from '@/components/ContextMenu.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import LinkPersonModal from '@/components/LinkPersonModal.vue'
+import ConflictBar from '@/components/ConflictBar.vue'
 
 const auth = useAuthStore()
 const family = useFamilyStore()
@@ -159,20 +163,26 @@ onUnmounted(() => {
   engineEvents.off('zoom', onEngineZoom)
 })
 
-// Poll for position updates so all users see card moves in near-real-time.
-// Skip the refresh while a card is being dragged, while the tab is hidden, or
-// when the user has navigated away.
+// Poll so everyone sees other people's changes in near-real-time: card moves,
+// and (when the server's change counter moves) people, links and photos.
+// Skipped while a card is being dragged or the tab is hidden; checked again
+// as soon as the tab is shown.
 let positionPollInterval = null
+async function pollServer() {
+  if (document.hidden || !auth.currentUser || isCardDragging()) return
+  await layout.refreshPositions()
+  await changes.checkServer()
+}
+function onVisibilityChange() {
+  if (!document.hidden) pollServer()
+}
 onMounted(() => {
-  positionPollInterval = setInterval(async () => {
-    if (document.hidden) return
-    if (auth.currentUser && !isCardDragging()) {
-      await layout.refreshPositions()
-    }
-  }, 8000)
+  positionPollInterval = setInterval(pollServer, 8000)
+  document.addEventListener('visibilitychange', onVisibilityChange)
 })
 onUnmounted(() => {
   if (positionPollInterval) clearInterval(positionPollInterval)
+  document.removeEventListener('visibilitychange', onVisibilityChange)
 })
 
 function onZoomIn() { treeCanvasRef.value?.zoomIn() }

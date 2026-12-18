@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from config import settings
 from database import run_migrations
 from services.auth_service import check_secret_key
-from routers import auth, users, persons, relationships, layouts, search, export_import, changes, photos
+from routers import auth, users, persons, relationships, layouts, search, export_import, changes, photos, revision
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
@@ -52,6 +52,7 @@ app.include_router(search.router,        prefix=PREFIX)
 app.include_router(export_import.router, prefix=PREFIX)
 app.include_router(changes.router,       prefix=PREFIX)
 app.include_router(photos.router,        prefix=PREFIX)   # logged-in users only
+app.include_router(revision.router,      prefix=PREFIX)
 
 
 def _verify_photo_dir() -> None:

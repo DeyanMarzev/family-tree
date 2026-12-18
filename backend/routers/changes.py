@@ -8,7 +8,7 @@ operation is applied or none is.
 """
 from __future__ import annotations
 
-from typing import Annotated, Dict, List, Literal, Union
+from typing import Annotated, Any, Dict, List, Literal, Optional, Union
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -34,6 +34,7 @@ class UpdatePersonOp(BaseModel):
     op: Literal["updatePerson"]
     id: str
     data: PersonUpdate          # only the fields being changed
+    base: Optional[Dict[str, Any]] = None   # their values when the edit started
 
 
 class DeletePersonOp(BaseModel):
@@ -51,6 +52,7 @@ class UpdateRelationshipOp(BaseModel):
     op: Literal["updateRelationship"]
     id: str
     data: RelationshipUpdate    # only the fields being changed
+    base: Optional[Dict[str, Any]] = None
 
 
 class DeleteRelationshipOp(BaseModel):
@@ -105,14 +107,14 @@ def _apply(db, user: CurrentUser, op) -> None:
         tree_service.create_person(db, user.id, op.data.model_dump(), person_id=op.id)
     elif isinstance(op, UpdatePersonOp):
         fields = {f: getattr(op.data, f) for f in op.data.model_fields_set}
-        tree_service.update_person(db, user.id, op.id, fields)
+        tree_service.update_person(db, user.id, op.id, fields, op.base)
     elif isinstance(op, DeletePersonOp):
         tree_service.delete_person(db, op.id)
     elif isinstance(op, CreateRelationshipOp):
         tree_service.create_relationship(db, user.id, op.data.model_dump(), rel_id=op.id)
     elif isinstance(op, UpdateRelationshipOp):
         fields = {f: getattr(op.data, f) for f in op.data.model_fields_set}
-        tree_service.update_relationship(db, op.id, fields)
+        tree_service.update_relationship(db, op.id, fields, op.base)
     elif isinstance(op, DeleteRelationshipOp):
         tree_service.delete_relationship(db, op.id)
 

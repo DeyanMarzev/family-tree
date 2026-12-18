@@ -5,7 +5,7 @@ import { saveDraft, loadDraft, deleteDraft } from '@/services/draftStorage'
 import { i18n } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useLayoutStore } from '@/stores/layout'
-import { useFamilyStore } from '@/stores/family'
+import { useFamilyStore, personToApi, relToApi } from '@/stores/family'
 import { useUiStore } from '@/stores/ui'
 
 // 32-hex IDs, the same format the server generates. New persons/relationships
@@ -31,6 +31,10 @@ export const useChangesStore = defineStore('changes', () => {
   const photoUploads = ref([])   // [{ kind: 'profile' | 'gallery', id, personId, file, previewUrl }]
   const photoDeletes = ref([])   // [{ personId, photoId }] — photos already on the server
   const saving = ref(false)
+  // Fields someone else changed on the server that this draft also changes:
+  // [{ kind: 'person' | 'link', id, fields: [{ field, theirs, mine }] }].
+  // Save waits until each is resolved (keep mine / use theirs).
+  const conflicts = ref([])
 
   const staging = computed(() => auth.isAdmin)
   const count = computed(() =>
@@ -48,10 +52,28 @@ export const useChangesStore = defineStore('changes', () => {
     operations.value.push({ op: 'createPerson', id, data: { ...data } })
   }
 
-  function recordUpdatePerson(id, fields) {
-    const target = findOp('createPerson', id) || findOp('updatePerson', id)
-    if (target) Object.assign(target.data, fields)
-    else operations.value.push({ op: 'updatePerson', id, data: { ...fields } })
+  // base: each field's value when the edit started. The first one recorded is
+  // kept, because that's what the server had; later edits change only data.
+  function recordUpdate(createOp, updateOp, id, fields, base) {
+    const created = findOp(createOp, id)
+    if (created) {
+      Object.assign(created.data, fields)
+      return
+    }
+    const existing = findOp(updateOp, id)
+    if (existing) {
+      existing.base ||= {}
+      for (const key of Object.keys(fields)) {
+        if (!(key in existing.base)) existing.base[key] = base?.[key] ?? null
+      }
+      Object.assign(existing.data, fields)
+    } else {
+      operations.value.push({ op: updateOp, id, data: { ...fields }, base: { ...(base || {}) } })
+    }
+  }
+
+  function recordUpdatePerson(id, fields, base) {
+    recordUpdate('createPerson', 'updatePerson', id, fields, base)
   }
 
   function recordDeletePerson(id) {
@@ -69,10 +91,8 @@ export const useChangesStore = defineStore('changes', () => {
     operations.value.push({ op: 'createRelationship', id, data: { ...data } })
   }
 
-  function recordUpdateRelationship(id, fields) {
-    const target = findOp('createRelationship', id) || findOp('updateRelationship', id)
-    if (target) Object.assign(target.data, fields)
-    else operations.value.push({ op: 'updateRelationship', id, data: { ...fields } })
+  function recordUpdateRelationship(id, fields, base) {
+    recordUpdate('createRelationship', 'updateRelationship', id, fields, base)
   }
 
   function recordDeleteRelationship(id) {
@@ -125,8 +145,108 @@ export const useChangesStore = defineStore('changes', () => {
     family.applyStagedPhotos(photoUploads.value, photoDeletes.value)
   }
 
+  // ---- Other people's changes ----
+
+  const norm = v => (v === '' || v === undefined ? null : v)
+  const same = (a, b) => JSON.stringify(norm(a)) === JSON.stringify(norm(b))
+
+  // Load the server's current data and replay this draft on top of it. Draft
+  // changes that no longer apply are dropped (and reported); fields that
+  // someone else changed while this draft also changes them become conflicts.
+  async function refreshFromServer() {
+    const family = useFamilyStore()
+    const ui = useUiStore()
+    const state = await family.fetchServerState()
+    // From here on everything is synchronous: the tree never shows the
+    // server data without the draft on top
+    family.applyServerState(state)
+    const found = []
+    if (staging.value && operations.value.length) {
+      const kept = []
+      let skipped = 0
+      for (const op of operations.value) {
+        const clash = findClash(family, op)
+        if (clash) found.push(clash)
+        if (family.applyOperationLocally(op)) kept.push(op)
+        else skipped++
+      }
+      operations.value = kept
+      if (skipped > 0) ui.saveError = t('changes.restoreSkipped', { count: skipped })
+    }
+    conflicts.value = found
+    family.applyStagedPhotos(photoUploads.value, photoDeletes.value)
+    // The open person was deleted by someone else
+    if (ui.selectedPersonId && !family.persons.has(ui.selectedPersonId)) ui.closePanel()
+  }
+
+  // Compare an update's starting values with the server's current ones
+  function findClash(family, op) {
+    if (!op.base) return null
+    let kind, current
+    if (op.op === 'updatePerson') {
+      const p = family.persons.get(op.id)
+      if (!p) return null
+      kind = 'person'
+      current = personToApi(p)
+    } else if (op.op === 'updateRelationship') {
+      const r = family.relationships.find(x => x.id === op.id)
+      if (!r) return null
+      kind = 'link'
+      current = relToApi(r)
+    } else {
+      return null
+    }
+    const fields = Object.keys(op.data)
+      .filter(f => f in op.base && !same(current[f], op.base[f]) && !same(current[f], op.data[f]))
+      .map(f => ({ field: f, theirs: current[f] ?? null, mine: op.data[f] }))
+    return fields.length ? { kind, id: op.id, fields } : null
+  }
+
+  // choice 'mine': save my values over theirs; 'theirs': drop my change.
+  function resolveConflict(conflict, choice) {
+    const family = useFamilyStore()
+    const opName = conflict.kind === 'person' ? 'updatePerson' : 'updateRelationship'
+    const op = findOp(opName, conflict.id)
+    if (op) {
+      for (const { field, theirs } of conflict.fields) {
+        if (choice === 'mine') {
+          op.base[field] = theirs
+        } else {
+          delete op.data[field]
+          delete op.base[field]
+        }
+      }
+      if (choice === 'theirs') {
+        const data = Object.fromEntries(conflict.fields.map(f => [f.field, f.theirs]))
+        family.applyOperationLocally({ op: opName, id: conflict.id, data })
+        if (Object.keys(op.data).length === 0) operations.value = operations.value.filter(o => o !== op)
+      }
+    }
+    conflicts.value = conflicts.value.filter(c => c !== conflict)
+  }
+
+  // Called every few seconds: reload if the server's data changed. Skipped
+  // while saving (the save reloads anyway).
+  let checking = false
+  let serverHasRevision = true
+  async function checkServer() {
+    if (checking || saving.value || !auth.currentUser || !serverHasRevision) return
+    checking = true
+    try {
+      const family = useFamilyStore()
+      const { revision } = await api.get('/revision')
+      if (revision !== family.revision && !saving.value) await refreshFromServer()
+    } catch (err) {
+      // An older server without the change counter: stop asking
+      if (err.status === 404) serverHasRevision = false
+      else console.warn('Checking for changes failed:', err.message)
+    } finally {
+      checking = false
+    }
+  }
+
   async function save() {
-    if (saving.value || !isDirty.value) return false
+    if (saving.value || !isDirty.value || conflicts.value.length > 0) return false
     const ui = useUiStore()
     saving.value = true
     ui.saveError = ''
@@ -166,6 +286,13 @@ export const useChangesStore = defineStore('changes', () => {
       }
     } catch (err) {
       // Nothing from the batch was applied — the draft is kept as it was
+      if (err.status === 412) {
+        // Someone else changed something this draft changes: show it as a conflict
+        saving.value = false
+        try { await refreshFromServer() } catch { /* shown below */ }
+        ui.saveError = conflicts.value.length ? '' : t('changes.saveFailed', { error: err.message })
+        return false
+      }
       ui.saveError = t('changes.saveFailed', { error: err.message })
       return false
     } finally {
@@ -191,6 +318,7 @@ export const useChangesStore = defineStore('changes', () => {
     operations.value = []
     photoUploads.value = []
     photoDeletes.value = []
+    conflicts.value = []
     layout.clearPendingPositions()
   }
 
@@ -248,10 +376,14 @@ export const useChangesStore = defineStore('changes', () => {
   function restoreDraft(draft) {
     const family = useFamilyStore()
     let skipped = 0
+    const found = []
     for (const op of draft.operations || []) {
+      const clash = findClash(family, op)
+      if (clash) found.push(clash)
       if (family.applyOperationLocally(op)) operations.value.push(op)
       else skipped++
     }
+    conflicts.value = found
     for (const [id, pos] of Object.entries(draft.positions || {})) {
       if (family.persons.has(id)) layout.setPosition(id, pos.x, pos.y, pos.dy)
       else skipped++
@@ -278,6 +410,7 @@ export const useChangesStore = defineStore('changes', () => {
     photoUploads,
     photoDeletes,
     saving,
+    conflicts,
     staging,
     count,
     isDirty,
@@ -291,6 +424,9 @@ export const useChangesStore = defineStore('changes', () => {
     stageGalleryPhoto,
     stagePhotoDelete,
     save,
+    refreshFromServer,
+    checkServer,
+    resolveConflict,
     discard,
     clearMemory,
     offerRestore,

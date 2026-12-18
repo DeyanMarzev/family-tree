@@ -46,6 +46,7 @@ import { ref, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useFamilyStore } from '@/stores/family'
+import { useChangesStore } from '@/stores/changes'
 
 const props = defineProps({
   rel: { type: Object, required: true },   // partner relationship from the family store
@@ -60,6 +61,8 @@ const editing = ref(false)
 const busy = ref(false)
 const error = ref('')
 const form = ref({ status: '', startDate: '', endDate: '' })
+// The link as it was when the form opened (see family.updateRelationship)
+let baseline = null
 
 // Switching to another person's panel closes the form
 watch(() => props.rel.id, () => { editing.value = false })
@@ -75,6 +78,7 @@ const summary = computed(() => {
 })
 
 function startEdit() {
+  baseline = { ...props.rel }
   form.value = {
     status: props.rel.status || '',
     startDate: props.rel.startDate || '',
@@ -92,9 +96,18 @@ async function apply() {
   }
   busy.value = true
   try {
-    await family.updateRelationship(props.rel.id, { ...form.value })
+    await family.updateRelationship(props.rel.id, { ...form.value }, baseline)
     editing.value = false
   } catch (err) {
+    if (err.status === 412) {
+      // Someone else changed this link: show their version; applying again
+      // replaces it with this form's values
+      try { await useChangesStore().refreshFromServer() } catch { /* message below still helps */ }
+      const fresh = family.relationships.find(r => r.id === props.rel.id)
+      if (fresh) baseline = { ...fresh }
+      error.value = t('conflicts.linkChanged', { summary: summary.value || '—' })
+      return
+    }
     error.value = err.message
   } finally {
     busy.value = false

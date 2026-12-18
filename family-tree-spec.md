@@ -83,7 +83,7 @@ Each person is represented as a card/node on the canvas.
 | `addedBy` | string (user ID) | Auto | Who created this record |
 | `dateAdded` | ISO datetime | Auto | When created |
 | `modifiedHistory` | array of `{userId, timestamp, field, oldValue, newValue}` | Auto | Full audit trail |
-| `positionX` | number | No | Canvas X position (saved per-user — see 2.4) |
+| `positionX` | number | No | Canvas X position (one arrangement shared by everyone — see 2.4) |
 | `positionY` | number | No | Canvas Y position |
 
 ### 2.2 Relationship
@@ -120,7 +120,9 @@ Connections between people. Stored as a separate list, not embedded in person ob
 
 ### 2.4 User Layout Preferences
 
-Each user can position nodes/cards differently on the canvas.
+> **Decided (Dec 2026): card positions are shared, not per user.** Everyone sees the same arrangement; admins and editors can move cards, and moves reach other open browsers within a few seconds. Only *collapsed* branches are per user. The shared positions are stored in `user_layouts` under the first admin's account (`canonical_admin_id`); if that admin is deleted or demoted, the positions are handed to the next admin. The table below is the original idea, kept for reference.
+
+Original idea: each user can position nodes/cards differently on the canvas.
 
 | Field | Type | Notes |
 |-------|------|-------|
@@ -130,7 +132,7 @@ Each user can position nodes/cards differently on the canvas.
 | `positionY` | number | |
 | `collapsed` | boolean | Whether this node is collapsed for this user |
 
-This means each user sees their own arrangement of the tree.
+(Not built this way: see the note above.)
 
 ### 2.5 JSON Export/Import Format
 
@@ -212,7 +214,7 @@ A single-page application with:
 - **Pan:** Click and drag on empty canvas area (or middle mouse button).
 - **Zoom:** Mouse scroll wheel or pinch gesture on mobile. Zoom level displayed. Min zoom: 10%, Max zoom: 400%.
 - **Select card:** Click on a card → opens detail panel on the left.
-- **Move card:** Drag a card to reposition it. Position is saved per-user.
+- **Move card:** Drag a card to reposition it. The position is shared with everyone (see 2.4).
 - **Multi-select:** Shift+click or lasso select to move groups.
 - **Collapse/Expand:** Double-click a card to collapse its descendants into a summary badge ("+5 descendants").
 
@@ -726,7 +728,7 @@ The English version mirrors this with English values. The `card.father` / `card.
 │   ├── stores/                    # Pinia stores
 │   │   ├── auth.js                # Current user, role, fake users (Phase 1) / JWT (Phase 3)
 │   │   ├── family.js              # Persons + relationships (in-memory Phase 1, API Phase 3)
-│   │   ├── layout.js              # Per-user card positions, collapsed state
+│   │   ├── layout.js              # Shared card positions, per-user collapsed state
 │   │   └── ui.js                  # Theme, language, panel open/closed, selected person
 │   ├── composables/               # Shared Vue composition functions
 │   │   ├── useCanvas.js           # Pan/zoom/render logic (wraps non-reactive canvas engine)

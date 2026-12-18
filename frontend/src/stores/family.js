@@ -55,7 +55,7 @@ function personFromApi(p) {
   }
 }
 
-function personToApi(p) {
+export function personToApi(p) {
   return {
     firstName: p.firstName || '',
     secondName: p.middleName || null,
@@ -96,6 +96,29 @@ const EDITABLE_FIELDS = [
   'placeOfBirth', 'placeOfResidence', 'coordinates', 'deceased', 'notes',
 ]
 
+// The editable fields of a relationship, in API names
+export function relToApi(r) {
+  return {
+    status: r.status || null,
+    marriageDate: r.startDate || null,
+    divorceDate: r.endDate || null,
+  }
+}
+
+// Fields that differ between two API-shaped objects: { fields, base }, where
+// base holds the starting values (sent so the server can spot edit conflicts).
+function diffFields(before, after) {
+  const fields = {}
+  const base = {}
+  for (const key of Object.keys(after)) {
+    if (JSON.stringify(after[key]) !== JSON.stringify(before[key])) {
+      fields[key] = after[key]
+      base[key] = before[key] ?? null
+    }
+  }
+  return { fields, base }
+}
+
 function relFromApi(r) {
   return {
     id: r.id,
@@ -114,18 +137,44 @@ export const useFamilyStore = defineStore('family', () => {
   const persons       = ref(new Map())
   const relationships = ref([])
   const loading       = ref(false)
+  // The server's change counter when the data above was loaded (GET /revision)
+  const revision      = ref(null)
 
   // ---- Load from API ----
+
+  // Fetch without touching the store, so a background refresh can swap the
+  // data and replay a draft in one go (no flicker in between).
+  async function fetchServerState() {
+    // The counter is read first: a change that lands while the lists load
+    // makes the next check reload again, instead of being missed.
+    let rev = null
+    try {
+      rev = (await api.get('/revision')).revision
+    } catch (err) {
+      // An older server has no change counter: load anyway, without live updates
+      if (err.status !== 404) throw err
+    }
+    const [rawPersons, rawRels] = await Promise.all([
+      api.get('/persons'),
+      api.get('/relationships'),
+    ])
+    return {
+      revision: rev,
+      persons: new Map(rawPersons.map(p => [p.id, personFromApi(p)])),
+      relationships: rawRels.map(relFromApi),
+    }
+  }
+
+  function applyServerState(state) {
+    persons.value = state.persons
+    relationships.value = state.relationships
+    revision.value = state.revision
+  }
 
   async function loadFromApi() {
     loading.value = true
     try {
-      const [rawPersons, rawRels] = await Promise.all([
-        api.get('/persons'),
-        api.get('/relationships'),
-      ])
-      persons.value = new Map(rawPersons.map(p => [p.id, personFromApi(p)]))
-      relationships.value = rawRels.map(relFromApi)
+      applyServerState(await fetchServerState())
     } finally {
       loading.value = false
     }
@@ -285,25 +334,23 @@ export const useFamilyStore = defineStore('family', () => {
     return person
   }
 
-  async function updatePerson(id, changes) {
+  // changes: frontend fields. baseline: the person as it was when the edit
+  // started (the detail panel passes its snapshot); defaults to the current
+  // data. Only fields that differ from the baseline are sent, with their
+  // starting values, so someone else's change to another field is kept and
+  // a change to the same field is caught (412) instead of overwritten.
+  async function updatePerson(id, changes, baseline = null) {
     const existing = persons.value.get(id)
     if (!existing) return null
-    const merged = { ...existing, ...changes, id }
+    const start = baseline || existing
+    const { fields, base } = diffFields(personToApi(start), personToApi({ ...start, ...changes, id }))
+    if (Object.keys(fields).length === 0) return existing
     if (isStaging()) {
-      // Record only the fields that changed, so a concurrent edit by someone
-      // else to another field isn't overwritten on Save.
-      const before = personToApi(existing)
-      const after = personToApi(merged)
-      const fields = {}
-      for (const key of Object.keys(after)) {
-        if (JSON.stringify(after[key]) !== JSON.stringify(before[key])) fields[key] = after[key]
-      }
-      if (Object.keys(fields).length === 0) return existing
       const updated = updatePersonLocal(id, fields)
-      useChangesStore().recordUpdatePerson(id, fields)
+      useChangesStore().recordUpdatePerson(id, fields, base)
       return updated
     }
-    const updated = personFromApi(await api.put(`/persons/${id}`, personToApi(merged)))
+    const updated = personFromApi(await api.put(`/persons/${id}`, { ...fields, base }))
     persons.value.set(id, updated)
     return updated
   }
@@ -366,21 +413,19 @@ export const useFamilyStore = defineStore('family', () => {
   }
 
   // Partner status and dates. changes: { status?, startDate?, endDate? };
-  // only the fields that differ are sent.
-  async function updateRelationship(id, changes) {
+  // baseline: the link as it was when the edit started (see updatePerson).
+  async function updateRelationship(id, changes, baseline = null) {
     const existing = relationships.value.find(r => r.id === id)
     if (!existing) return null
-    const fields = {}
-    if ('status' in changes && (changes.status || null) !== existing.status) fields.status = changes.status || null
-    if ('startDate' in changes && (changes.startDate || null) !== existing.startDate) fields.marriageDate = changes.startDate || null
-    if ('endDate' in changes && (changes.endDate || null) !== existing.endDate) fields.divorceDate = changes.endDate || null
+    const start = baseline || existing
+    const { fields, base } = diffFields(relToApi(start), relToApi({ ...start, ...changes }))
     if (Object.keys(fields).length === 0) return existing
     if (isStaging()) {
       const rel = updateRelationshipLocal(id, fields)
-      useChangesStore().recordUpdateRelationship(id, fields)
+      useChangesStore().recordUpdateRelationship(id, fields, base)
       return rel
     }
-    const rel = relFromApi(await api.put(`/relationships/${id}`, fields))
+    const rel = relFromApi(await api.put(`/relationships/${id}`, { ...fields, base }))
     const idx = relationships.value.findIndex(r => r.id === id)
     if (idx !== -1) relationships.value[idx] = rel
     return rel
@@ -518,6 +563,9 @@ export const useFamilyStore = defineStore('family', () => {
     persons,
     relationships,
     loading,
+    revision,
+    fetchServerState,
+    applyServerState,
     addPerson,
     updatePerson,
     deletePerson,

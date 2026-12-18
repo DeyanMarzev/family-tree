@@ -11,6 +11,7 @@ from database import get_db, rows_to_list, row_to_dict
 from middleware.auth_middleware import CurrentUser, get_current_user, require_roles
 from services.auth_service import MAX_PASSWORD_BYTES, hash_password
 from services.session_service import end_user_sessions
+from routers.layouts import canonical_admin_id, hand_over_positions
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -92,12 +93,15 @@ def update_user(user_id: str, body: UserUpdate, current: CurrentUser = _admin):
         if body.password is not None:
             updates["password_hash"] = hash_password(body.password)
 
+        owner_before = canonical_admin_id(db)
         if updates:
             set_clause = ", ".join(f"{k} = ?" for k in updates)
             db.execute(
                 f"UPDATE users SET {set_clause} WHERE id = ?",
                 (*updates.values(), user_id),
             )
+        # Demoting the first admin moves the shared card arrangement along
+        hand_over_positions(db, owner_before, canonical_admin_id(db))
         # A new password logs that user out everywhere (an admin changing
         # their own password stays logged in on this browser)
         if body.password is not None:
@@ -119,6 +123,15 @@ def delete_user(user_id: str, current: CurrentUser = _admin):
         row = db.execute("SELECT 1 FROM users WHERE id = ?", (user_id,)).fetchone()
         if not row:
             raise HTTPException(404, "User not found")
+        # The shared card arrangement is stored under the first admin: hand it
+        # to the next one before this user's rows are deleted with them
+        owner_before = canonical_admin_id(db)
+        if owner_before == user_id:
+            next_owner = db.execute(
+                "SELECT id FROM users WHERE role = 'admin' AND id != ? ORDER BY created_at ASC LIMIT 1",
+                (user_id,),
+            ).fetchone()
+            hand_over_positions(db, user_id, next_owner["id"] if next_owner else None)
         # persons, relationships and history reference users(id) without
         # ON DELETE, so hand the user's records to the admin doing the delete.
         db.execute("UPDATE persons SET added_by = ? WHERE added_by = ?", (current.id, user_id))

@@ -201,5 +201,17 @@
     "marriedOn": "married {date}",
     "endedOn": "ended {date}",
     "endBeforeStart": "The end date is before the marriage date."
+  },
+  "conflicts": {
+    "intro": "Someone else changed these while you were editing. Choose which version to keep, then Save.",
+    "theirs": "theirs",
+    "mine": "yours",
+    "keepMine": "Keep mine",
+    "useTheirs": "Use theirs",
+    "link": "Link {a} – {b}",
+    "unknownPerson": "unnamed person",
+    "saveBlocked": "Resolve the changes made by others first (the bar under the toolbar)",
+    "panel": "Someone else changed this while you were editing. Their version: {values}. Yours is kept: Save replaces theirs.",
+    "linkChanged": "Someone else changed this link meanwhile. It now reads: {summary}. Apply again to replace it with yours."
   }
 }

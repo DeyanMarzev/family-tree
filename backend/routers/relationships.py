@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Optional
+from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, model_validator
@@ -33,6 +33,12 @@ class RelationshipUpdate(BaseModel):
     status: Optional[str] = None
     marriageDate: Optional[str] = None
     divorceDate: Optional[str] = None
+
+
+class RelationshipEdit(RelationshipUpdate):
+    """PUT body: the fields to change, plus optionally what they looked like
+    when the edit started (412 if someone else changed them meanwhile)."""
+    base: Optional[Dict[str, Any]] = None
 
 
 def _rel_to_dict(row) -> dict:
@@ -71,14 +77,13 @@ def create_relationship(
 @router.put("/{rel_id}")
 def update_relationship(
     rel_id: str,
-    body: RelationshipUpdate,
+    body: RelationshipEdit,
     _: CurrentUser = Depends(require_roles("editor", "admin")),
 ):
     """Send only the fields to change; null clears one."""
+    fields = {f: getattr(body, f) for f in body.model_fields_set if f != "base"}
     with get_db() as db:
-        tree_service.update_relationship(
-            db, rel_id, {f: getattr(body, f) for f in body.model_fields_set}
-        )
+        tree_service.update_relationship(db, rel_id, fields, body.base)
         row = db.execute("SELECT * FROM relationships WHERE id = ?", (rel_id,)).fetchone()
     return _rel_to_dict(row)
 
