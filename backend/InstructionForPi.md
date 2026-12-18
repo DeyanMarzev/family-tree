@@ -1,5 +1,9 @@
 # Deploying to the Raspberry Pi
 
+> **Already running on the Pi?** To update it, see [UPDATE-LIVE-SITE.md](../UPDATE-LIVE-SITE.md) (moving to git, one time) and its "Updating later" section. This guide is for setting up from scratch.
+>
+> How it's laid out on the Pi: code in `/home/familytree/FamilyTree` (a git clone), data in `/data/family-tree`, nightly backups in `/mnt/ssd/family-tree/backups`, served at `https://api.deyan.uk` through the system `cloudflared` tunnel (`/etc/cloudflared/config.yml`). The website is on Cloudflare Pages, built from GitHub.
+
 ## Step 1 — Find the Pi's IP and connect
 
 On your Windows machine, open a terminal and find the Pi:
@@ -49,19 +53,15 @@ sudo su - familytree
 
 ---
 
-## Step 4 — Copy the code to the Pi
+## Step 4 — Get the code onto the Pi
 
-**Option A — from your Windows machine** (run this on Windows, not on the Pi):
 ```bash
-scp -r "C:\path\to\FamilyTree\backend" familytree@raspberrypi.local:/home/familytree/backend
+# On the Pi, as the familytree user:
+git clone https://github.com/DeyanMarzev/family-tree.git /home/familytree/FamilyTree
+cd /home/familytree/FamilyTree/backend
 ```
 
-**Option B — clone from Git** (if you push to GitHub first, recommended):
-```bash
-# On the Pi, as familytree user:
-git clone https://github.com/DeyanMarzev/family-tree.git
-cd family-tree/backend
-```
+Later updates are a `git pull` (see UPDATE-LIVE-SITE.md → "Updating later").
 
 ---
 
@@ -78,7 +78,7 @@ sudo chmod 750 /data/family-tree
 ## Step 6 — Set up the Python virtual environment
 
 ```bash
-cd /home/familytree/backend   # or FamilyTree/backend if you used git
+cd /home/familytree/FamilyTree/backend
 python3 -m venv venv
 venv/bin/pip install --upgrade pip
 venv/bin/pip install -r requirements.txt
@@ -88,7 +88,7 @@ This will take a few minutes on the Pi — Pillow and bcrypt compile native exte
 
 ---
 
-## Step 7 — Create the `.env` file     #got to here!
+## Step 7 — Create the `.env` file
 
 ```bash
 # Generate a secure secret key:
@@ -117,7 +117,7 @@ chmod 600 .env
 
 ---
 
-## Step 8 — Create the first admin user   # now here
+## Step 8 — Create the first admin user
 
 ```bash
 venv/bin/python scripts/seed_admin.py \
@@ -130,7 +130,7 @@ You should see: `Admin user 'deyan' created with id ...`
 
 ---
 
-## Step 9 — Test it runs   # up to here!
+## Step 9 — Test it runs
 
 ```bash
 venv/bin/uvicorn main:app --host 127.0.0.1 --port 8000
@@ -150,7 +150,7 @@ Press `Ctrl+C` to stop it.
 
 Copy the service file:
 ```bash
-sudo cp /home/familytree/backend/family-tree.service /etc/systemd/system/
+sudo cp /home/familytree/FamilyTree/backend/family-tree.service /etc/systemd/system/
 ```
 
 Open it and check the paths match your setup:
@@ -181,7 +181,7 @@ sudo journalctl -u family-tree -f
 
 ## Step 11 — Set up Cloudflare Tunnel
 
-This exposes the Pi's port 8000 to `tree.deyan.uk/api` without opening ports on your router.
+This exposes the Pi's port 8000 as `https://api.deyan.uk` without opening ports on your router. (The dashboard project runs its own, separate tunnel in Docker; this one also carries `temp.deyan.uk`.)
 
 Install cloudflared:
 ```bash
@@ -199,27 +199,27 @@ Create the tunnel:
 cloudflared tunnel create family-tree
 ```
 
-Create the config file:
+Create the config file. When cloudflared runs as a system service it reads **`/etc/cloudflared/config.yml`** (a `~/.cloudflared/config.yml` is ignored):
 ```bash
-nano ~/.cloudflared/config.yml
+sudo nano /etc/cloudflared/config.yml
 ```
 
 ```yaml
 tunnel: <paste-the-tunnel-id-from-above>
-credentials-file: /home/familytree/.cloudflared/<tunnel-id>.json
+credentials-file: /etc/cloudflared/<tunnel-id>.json
 
 ingress:
-  - hostname: tree.deyan.uk
-    path: /api
+  - hostname: api.deyan.uk
     service: http://localhost:8000
-  - hostname: tree.deyan.uk
-    service: http_status:404
+  - service: http_status:404
 ```
 
-Route DNS (run once):
+Copy the credentials file next to it (`sudo cp ~/.cloudflared/<tunnel-id>.json /etc/cloudflared/`), then route DNS (run once):
 ```bash
-cloudflared tunnel route dns family-tree tree.deyan.uk
+cloudflared tunnel route dns family-tree api.deyan.uk
 ```
+
+The website itself (`tree.deyan.uk`) is served by Cloudflare Pages, not by the Pi. The backend's `CORS_ORIGINS` must include `https://tree.deyan.uk`.
 
 Install cloudflared as a service:
 ```bash
@@ -234,16 +234,16 @@ sudo systemctl enable cloudflared
 
 From your Windows machine (not the Pi):
 ```bash
-curl https://tree.deyan.uk/api/health
+curl https://api.deyan.uk/api/health
 # {"status":"ok"}
 
-curl -X POST https://tree.deyan.uk/api/auth/login \
+curl -X POST https://api.deyan.uk/api/auth/login \
   -H "Content-Type: application/json" \
   -d '{"username":"deyan","password":"your-strong-password"}'
-# Returns {"access_token":"...","refresh_token":"..."}
+# Returns {"access_token":"...","refresh_token":"...","photo_token":"..."}
 ```
 
-The API docs are at `https://tree.deyan.uk/api/docs` (Swagger UI).
+The API docs are at `https://api.deyan.uk/api/docs` (Swagger UI).
 
 ---
 

@@ -5,8 +5,9 @@ After=network.target
 [Service]
 Type=simple
 User=familytree
+# The app reads .env from this folder itself (pydantic-settings), so there is
+# no EnvironmentFile line: systemd would read the quotes in .env differently.
 WorkingDirectory=/home/familytree/FamilyTree/backend
-EnvironmentFile=/home/familytree/FamilyTree/backend/.env
 ExecStart=/home/familytree/FamilyTree/backend/venv/bin/uvicorn main:app --host 127.0.0.1 --port 8000
 Restart=on-failure
 RestartSec=5

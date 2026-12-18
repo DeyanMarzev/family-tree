@@ -4,6 +4,8 @@ pydantic==2.7.0
 pydantic-settings==2.2.1
 python-jose[cryptography]==3.3.0
 passlib[bcrypt]==1.7.4
+# passlib 1.7.4 breaks with newer bcrypt (logins fail); keep this pin until passlib is replaced
+bcrypt==4.0.1
 python-multipart==0.0.9
 Pillow==10.3.0
 python-dotenv==1.0.1

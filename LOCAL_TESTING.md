@@ -19,10 +19,10 @@ The environment lives in your Linux home folder (`~/.venvs/familytree`). Environ
 sudo apt install python3.12-venv
 python3 -m venv ~/.venvs/familytree
 cd /mnt/c/Users/DM/source/repos/FamilyTree/backend
-~/.venvs/familytree/bin/pip install -r requirements.txt "bcrypt==4.0.1"
+~/.venvs/familytree/bin/pip install -r requirements.txt
 ```
 
-`bcrypt==4.0.1` matters: newer bcrypt versions don't work with passlib 1.7.4, and logging in fails.
+`requirements.txt` pins `bcrypt==4.0.1`: newer bcrypt versions don't work with passlib 1.7.4, and logging in fails.
 
 If `~/.venvs/familytree/bin/pip` doesn't exist, run `~/.venvs/familytree/bin/python -m ensurepip --upgrade`.
 

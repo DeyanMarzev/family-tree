@@ -7,8 +7,8 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 User=familytree
+# The job reads .env from this folder itself (pydantic-settings)
 WorkingDirectory=/home/familytree/FamilyTree/backend
-EnvironmentFile=/home/familytree/FamilyTree/backend/.env
 ExecStart=/home/familytree/FamilyTree/backend/venv/bin/python scripts/backup_job.py
 # Stay out of the way of the web server and the dashboard
 Nice=10
