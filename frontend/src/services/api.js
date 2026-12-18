@@ -71,7 +71,7 @@ function formatDetail(detail) {
 const DEFAULT_TIMEOUT_MS = 30_000
 
 async function apiFetch(path, options = {}) {
-  const { signal: callerSignal, timeoutMs = DEFAULT_TIMEOUT_MS, ...rest } = options
+  const { signal: callerSignal, timeoutMs = DEFAULT_TIMEOUT_MS, asBlob = false, ...rest } = options
   const headers = { ...rest.headers }
   const token = getAccessToken()
   if (token) headers['Authorization'] = `Bearer ${token}`
@@ -112,6 +112,11 @@ async function apiFetch(path, options = {}) {
     }
 
     if (res.status === 204) return null
+    if (asBlob) {
+      const disposition = res.headers.get('Content-Disposition') || ''
+      const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition)
+      return { blob: await res.blob(), filename: match ? decodeURIComponent(match[1]) : null }
+    }
     return res.json()
   } finally {
     if (timeoutId) clearTimeout(timeoutId)
@@ -129,6 +134,9 @@ export const api = {
   post:   (path, body, opts)  => apiFetch(path, { ...opts, method: 'POST',   body: JSON.stringify(body) }),
   put:    (path, body, opts)  => apiFetch(path, { ...opts, method: 'PUT',    body: JSON.stringify(body) }),
   delete: (path, opts)        => apiFetch(path, { ...opts, method: 'DELETE' }),
+
+  /** Download a file. Resolves to { blob, filename } (filename from the server, or null). */
+  download: (path, opts) => apiFetch(path, { timeoutMs: 10 * 60_000, ...opts, asBlob: true }),
 
   /** Upload a file (multipart/form-data). */
   upload: (path, file, opts) => {

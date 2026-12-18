@@ -4,12 +4,13 @@ import logging
 import sqlite3
 
 from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from starlette.background import BackgroundTask
 
 from config import settings
 from database import get_db
 from middleware.auth_middleware import CurrentUser, get_current_user, require_roles
-from services.backup_service import snapshot_database
+from services.backup_service import backup_filename, build_backup_zip, snapshot_database
 from services.export_service import apply_import, build_export, validate_import
 
 router = APIRouter(tags=["export/import"])
@@ -21,6 +22,26 @@ def export_tree(user: CurrentUser = Depends(get_current_user)):
     with get_db() as db:
         doc = build_export(db, user.username)
     return JSONResponse(content=doc)
+
+
+@router.get("/backup")
+def download_backup(user: CurrentUser = Depends(require_roles("admin"))):
+    """Full backup in one zip: database, photo files and the JSON export."""
+    try:
+        with get_db() as db:
+            doc = build_export(db, user.username)
+            zip_path = build_backup_zip(db, doc, user.username)
+    except (OSError, sqlite3.Error) as exc:
+        log.exception("Backup failed")
+        raise HTTPException(500, f"Could not create the backup: {exc}") from exc
+
+    log.info("Full backup downloaded by %s", user.username)
+    return FileResponse(
+        zip_path,
+        media_type="application/zip",
+        filename=backup_filename(),
+        background=BackgroundTask(zip_path.unlink, missing_ok=True),
+    )
 
 
 @router.post("/import", status_code=200)

@@ -281,3 +281,33 @@ sudo systemctl start family-tree
 ```
 
 Once the tree looks right in the browser, you can delete `family.db.replaced`.
+
+---
+
+## Full backup and restore
+
+**Make a backup:** in the app, open ⚙ Admin Settings → **Download full backup**. You get one zip with:
+
+| In the zip | What it is |
+|---|---|
+| `family.db` | The whole database: people, links, users (with password hashes), layouts, history |
+| `photos/` | Every photo and thumbnail |
+| `family-tree.json` | The same data as the JSON export, readable without this app |
+| `manifest.json` | When it was made, by whom, and how many people/photos it holds |
+
+Keep it somewhere private — it contains your family's data.
+
+**Restore it** (replaces the database and photos; the current ones are kept as `*.before-restore-<time>`, so this can be undone):
+
+```bash
+# Copy the zip to the Pi first, e.g. from Windows:
+#   scp family-tree-backup-....zip familytree@raspberrypi.local:~
+sudo systemctl stop family-tree
+cd /home/familytree/family-tree/backend        # wherever the backend lives
+sudo -u familytree venv/bin/python scripts/restore_backup.py ~/family-tree-backup-YYYYMMDD-HHMMSS.zip
+sudo systemctl start family-tree
+```
+
+The script shows what is in the backup and asks you to type `yes` before changing anything. It reads `DB_PATH` and `PHOTO_DIR` from `.env`; use `--db-path` / `--photo-dir` to restore somewhere else.
+
+The same script works on your PC to load a copy of the live tree for local testing (run it from `backend/` in WSL; it uses the local `.env`).

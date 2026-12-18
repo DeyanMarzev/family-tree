@@ -104,6 +104,17 @@
           </div>
         </div>
       </div>
+
+      <!-- Full backup -->
+      <div class="admin-backup-section">
+        <div class="admin-backup-text">
+          <h3>{{ $t('admin.backup.title') }}</h3>
+          <p>{{ $t('admin.backup.hint') }}</p>
+        </div>
+        <button class="btn btn-secondary" @click="downloadBackup" :disabled="backingUp">
+          {{ backingUp ? $t('admin.backup.working') : $t('admin.backup.download') }}
+        </button>
+      </div>
     </div>
   </div>
 </template>
@@ -132,6 +143,29 @@ const editForm = ref({ display_name: '', role: 'viewer', password: '' })
 
 const showAddForm = ref(false)
 const addForm = ref({ username: '', display_name: '', role: 'viewer', password: '' })
+
+// Full backup (database + photos + JSON) as one zip, downloaded with the
+// admin's login. Kept in memory as a blob until the browser saves it.
+const backingUp = ref(false)
+async function downloadBackup() {
+  backingUp.value = true
+  error.value = ''
+  try {
+    const { blob, filename } = await api.download('/backup')
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = filename || `family-tree-backup-${new Date().toISOString().slice(0, 10)}.zip`
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 10_000)
+  } catch (err) {
+    error.value = `${t('admin.backup.error')}: ${err.message}`
+  } finally {
+    backingUp.value = false
+  }
+}
 
 async function load() {
   loading.value = true
@@ -381,6 +415,32 @@ onMounted(load)
   padding: 16px 24px;
   border-top: 1px solid var(--border);
   flex-shrink: 0;
+}
+
+.admin-backup-section {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 24px;
+  border-top: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.admin-backup-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.admin-backup-text h3 {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0 0 4px;
+}
+
+.admin-backup-text p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
 }
 
 .admin-add-form {

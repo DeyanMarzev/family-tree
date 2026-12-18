@@ -58,6 +58,13 @@
     "newPassword": "New Password",
     "passwordPlaceholder": "Leave blank to keep",
     "cannotDeleteSelf": "You cannot delete your own account",
+    "backup": {
+      "title": "Full backup",
+      "hint": "Everything in one zip file: people, links, users, layouts, history and all photos. Keep it somewhere safe — it contains private family data.",
+      "download": "Download full backup",
+      "working": "Preparing backup…",
+      "error": "Backup failed"
+    },
     "roles": {
       "admin": "Admin",
       "editor": "Editor",
