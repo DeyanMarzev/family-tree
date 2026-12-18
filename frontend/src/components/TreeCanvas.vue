@@ -7,7 +7,7 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { useCanvas } from '@/composables/useCanvas'
-import { engineEvents } from '@/canvas/interaction'
+import { engineEvents } from '@/canvas/engine.js'
 import { useUiStore } from '@/stores/ui'
 
 const emit = defineEmits(['contextmenu', 'cardClick'])

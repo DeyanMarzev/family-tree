@@ -18,6 +18,20 @@ from services.history_service import record_changes
 
 _ID_RE = re.compile(r"^[0-9a-f]{32}$")
 
+REL_STATUSES = ("current", "past", "unknown")
+
+# API field -> relationships column, for the fields an update may change.
+REL_COLUMNS = {
+    "status": "status",
+    "marriageDate": "marriage_date",
+    "divorceDate": "divorce_date",
+}
+
+
+def _check_status(status) -> None:
+    if status is not None and status not in REL_STATUSES:
+        raise HTTPException(422, f"status must be one of {', '.join(REL_STATUSES)}")
+
 # API field -> persons column. Updates write only the fields present; an
 # explicit null clears the column.
 PERSON_COLUMNS = {
@@ -118,6 +132,7 @@ def delete_person(db: sqlite3.Connection, person_id: str) -> None:
 def create_relationship(db: sqlite3.Connection, user_id: str, data: dict, rel_id: str | None = None) -> str:
     """data: {type, personA, personB, status?, marriageDate?, divorceDate?}."""
     rel_type, a, b = data["type"], data["personA"], data["personB"]
+    _check_status(data.get("status"))
 
     for pid in (a, b):
         if not db.execute("SELECT 1 FROM persons WHERE id = ?", (pid,)).fetchone():
@@ -171,6 +186,19 @@ def create_relationship(db: sqlite3.Connection, user_id: str, data: dict, rel_id
         ),
     )
     return rel_id
+
+
+def update_relationship(db: sqlite3.Connection, rel_id: str, fields: dict) -> None:
+    """fields: only the API fields being changed (status, marriageDate,
+    divorceDate); an explicit None or "" clears the field."""
+    if not db.execute("SELECT 1 FROM relationships WHERE id = ?", (rel_id,)).fetchone():
+        raise HTTPException(404, "Relationship not found")
+    updates = {REL_COLUMNS[f]: (v or None) for f, v in fields.items() if f in REL_COLUMNS}
+    _check_status(updates.get("status"))
+    if not updates:
+        return
+    set_clause = ", ".join(f"{k} = ?" for k in updates)
+    db.execute(f"UPDATE relationships SET {set_clause} WHERE id = ?", (*updates.values(), rel_id))
 
 
 def delete_relationship(db: sqlite3.Connection, rel_id: str) -> None:

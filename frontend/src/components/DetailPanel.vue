@@ -106,6 +106,25 @@
             :can-edit="auth.canEdit"
             @update:modelValue="dirty = true"
           />
+          <div class="detail-field">
+            <label>{{ $t('panel.coordinates') }}</label>
+            <template v-if="auth.canEdit">
+              <input
+                v-model="coordsText"
+                :placeholder="$t('panel.coordinatesPlaceholder')"
+                @input="dirty = true"
+              />
+              <div v-if="coordsInvalid" class="field-error">{{ $t('panel.coordinatesInvalid') }}</div>
+            </template>
+            <div v-else class="field-value">{{ coordsText || $t('panel.noValue') }}</div>
+            <a
+              v-if="coordsMapUrl"
+              :href="coordsMapUrl"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="map-link"
+            >🗺 {{ $t('panel.openMap') }}</a>
+          </div>
         </div>
 
         <!-- Relationships -->
@@ -136,12 +155,17 @@
 
           <div class="panel-rel-row">
             <span class="panel-rel-label">{{ $t('panel.partners') }}</span>
-            <div class="person-links-list">
-              <span v-for="id in partnerIds" :key="id" class="person-link-wrap">
-                <PersonLink :person-id="id" @navigate="emit('navigate', $event)" />
-                <button v-if="auth.isAdmin" class="unlink-btn" :title="$t('panel.removeLink')" @click="unlinkPerson(id, 'partner')">×</button>
-              </span>
-              <button v-if="auth.canEdit" class="btn btn-ghost btn-sm" @click="linkPerson('partner')">+ {{ $t('panel.linkPerson') }}</button>
+            <div class="partner-list">
+              <div v-for="rel in partnerRels" :key="rel.id" class="partner-item">
+                <span class="person-link-wrap">
+                  <PersonLink :person-id="partnerOf(rel)" @navigate="emit('navigate', $event)" />
+                  <button v-if="auth.isAdmin" class="unlink-btn" :title="$t('panel.removeLink')" @click="unlinkPerson(partnerOf(rel), 'partner')">×</button>
+                </span>
+                <PartnerDetails :rel="rel" :can-edit="auth.canEdit" />
+              </div>
+              <div>
+                <button v-if="auth.canEdit" class="btn btn-ghost btn-sm" @click="linkPerson('partner')">+ {{ $t('panel.linkPerson') }}</button>
+              </div>
             </div>
           </div>
 
@@ -171,15 +195,26 @@
 
         <!-- Notes -->
         <div class="panel-section">
-          <div class="panel-section-title">{{ $t('panel.notes') }}</div>
-          <DetailField
-            :label="$t('panel.notes')"
-            v-model="draft.notes"
-            type="textarea"
-            :rows="4"
-            :can-edit="auth.canEdit"
-            @update:modelValue="dirty = true"
-          />
+          <div class="panel-section-title notes-title">
+            {{ $t('panel.notes') }}
+            <button
+              v-if="auth.canEdit && !editingNotes"
+              class="notes-edit-btn"
+              @click="editingNotes = true"
+            >✎ {{ $t('panel.editNotes') }}</button>
+          </div>
+          <template v-if="editingNotes">
+            <textarea
+              v-model="draft.notes"
+              class="notes-textarea"
+              rows="6"
+              @input="dirty = true"
+            />
+            <div class="notes-hint">{{ $t('panel.notesHint') }}</div>
+          </template>
+          <!-- Safe: renderMarkdown escapes all HTML and only adds its own tags -->
+          <div v-if="draft.notes" class="notes-rendered" v-html="notesHtml" />
+          <div v-else-if="!editingNotes" class="notes-empty">{{ $t('panel.noValue') }}</div>
         </div>
 
         <!-- Photos -->
@@ -195,7 +230,7 @@
 
         <!-- Audit -->
         <div class="panel-section">
-          <AuditHistory :entries="person.modifiedHistory || []" />
+          <AuditHistory :person="person" />
         </div>
       </div>
 
@@ -231,9 +266,12 @@ import { useAuthStore } from '@/stores/auth'
 import { useFamilyStore } from '@/stores/family'
 import DetailField from './DetailField.vue'
 import PersonLink from './PersonLink.vue'
+import PartnerDetails from './PartnerDetails.vue'
 import PhotoGallery from './PhotoGallery.vue'
 import AuditHistory from './AuditHistory.vue'
 import { photoSrc } from '@/services/photoAccess'
+import { parseCoordinates, formatCoordinates, mapUrl } from '@/utils/coordinates'
+import { renderMarkdown } from '@/utils/markdown'
 
 const emit = defineEmits(['navigate'])
 
@@ -261,7 +299,17 @@ const dirty = ref(false)
 // Pending profile photo — holds { file, previewUrl } until Save is pressed
 const profilePhotoDraft = ref(null)
 
-const canSave = computed(() => dirty.value || !!profilePhotoDraft.value)
+// Coordinates are edited as one "lat, lng" text and parsed on save
+const coordsText = ref('')
+const coordsParsed = computed(() => parseCoordinates(coordsText.value))
+const coordsInvalid = computed(() => coordsParsed.value === undefined)
+const coordsMapUrl = computed(() => (coordsParsed.value ? mapUrl(coordsParsed.value) : ''))
+
+// Notes show formatted; editors open the text box with ✎ and see a live preview
+const editingNotes = ref(false)
+const notesHtml = computed(() => renderMarkdown(draft.value.notes || ''))
+
+const canSave = computed(() => (dirty.value || !!profilePhotoDraft.value) && !coordsInvalid.value)
 const saveError = ref('')
 
 watch(person, (p, prev) => {
@@ -276,12 +324,15 @@ watch(person, (p, prev) => {
       profilePhotoDraft.value = null
     }
     draft.value = { ...p }
+    coordsText.value = formatCoordinates(p.coordinates)
+    editingNotes.value = false
     dirty.value = false
     saveError.value = ''
   } else if (!dirty.value) {
     // Same person, no local edits — pick up server-side changes (e.g. photos,
     // modifiedHistory) without trampling user typing.
     draft.value = { ...p }
+    coordsText.value = formatCoordinates(p.coordinates)
   }
 }, { immediate: true })
 
@@ -310,7 +361,13 @@ const motherIds = computed(() =>
     return p?.gender !== 'male'
   })
 )
-const partnerIds = computed(() => family.getPartners(ui.selectedPersonId))
+// Partner relationships (not just ids): each shows its status and dates
+const partnerRels = computed(() => family.relationships.filter(r =>
+  r.type === 'partner' && (r.personA === ui.selectedPersonId || r.personB === ui.selectedPersonId)
+))
+function partnerOf(rel) {
+  return rel.personA === ui.selectedPersonId ? rel.personB : rel.personA
+}
 const childIds = computed(() => family.getChildren(ui.selectedPersonId))
 const siblingIds = computed(() => family.getSiblings(ui.selectedPersonId))
 
@@ -353,9 +410,10 @@ async function onRemovePhoto(photo) {
 
 async function save() {
   saveError.value = ''
+  if (coordsInvalid.value) return
   if (dirty.value) {
     try {
-      await family.updatePerson(ui.selectedPersonId, { ...draft.value })
+      await family.updatePerson(ui.selectedPersonId, { ...draft.value, coordinates: coordsParsed.value })
     } catch (err) {
       console.error('Save failed:', err.message)
       saveError.value = err.message
@@ -374,6 +432,7 @@ async function save() {
     }
   }
   dirty.value = false
+  editingNotes.value = false
   saveError.value = ''
 }
 
@@ -478,6 +537,13 @@ async function unlinkPerson(relatedId, role) {
   font-size: 12px;
 }
 
+.partner-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 0;
+}
+
 .person-link-wrap {
   display: inline-flex;
   align-items: center;
@@ -504,6 +570,97 @@ async function unlinkPerson(relatedId, role) {
 .unlink-btn:hover {
   background: var(--danger);
   color: white;
+}
+
+.notes-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.notes-edit-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 12px;
+  text-transform: none;
+  letter-spacing: normal;
+  font-weight: 500;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.notes-edit-btn:hover {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+
+.notes-textarea {
+  width: 100%;
+  font-size: 14px;
+  resize: vertical;
+}
+
+.notes-hint {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin: 4px 0 8px;
+}
+
+.notes-rendered {
+  font-size: 14px;
+  color: var(--text-primary);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.notes-rendered :deep(p),
+.notes-rendered :deep(ul),
+.notes-rendered :deep(ol) {
+  margin: 0 0 8px;
+}
+
+.notes-rendered :deep(ul),
+.notes-rendered :deep(ol) {
+  padding-left: 20px;
+}
+
+.notes-rendered :deep(h4),
+.notes-rendered :deep(h5),
+.notes-rendered :deep(h6) {
+  margin: 8px 0 4px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.notes-rendered :deep(code) {
+  font-size: 13px;
+  background: var(--bg-tertiary);
+  padding: 0 4px;
+  border-radius: 3px;
+}
+
+.notes-rendered :deep(a) {
+  color: var(--accent);
+}
+
+.notes-empty {
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+.field-error {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--danger, #ef4444);
+}
+
+.map-link {
+  display: inline-block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--accent);
 }
 
 .panel-error {

@@ -112,7 +112,9 @@ async function apiFetch(path, options = {}) {
     if (!res.ok) {
       let detail = res.statusText
       try { detail = (await res.json()).detail ?? detail } catch { /* ignore */ }
-      throw new Error(formatDetail(detail))
+      const err = new Error(formatDetail(detail))
+      err.status = res.status
+      throw err
     }
 
     if (res.status === 204) return null

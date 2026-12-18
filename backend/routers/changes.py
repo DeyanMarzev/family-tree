@@ -17,7 +17,7 @@ from database import get_db
 from middleware.auth_middleware import CurrentUser, require_roles
 from routers.layouts import PositionEntry, canonical_admin_id, write_positions
 from routers.persons import PersonCreate, PersonUpdate
-from routers.relationships import RelationshipCreate
+from routers.relationships import RelationshipCreate, RelationshipUpdate
 from services import tree_service
 from services.photo_service import delete_all_person_photos
 
@@ -47,13 +47,22 @@ class CreateRelationshipOp(BaseModel):
     data: RelationshipCreate
 
 
+class UpdateRelationshipOp(BaseModel):
+    op: Literal["updateRelationship"]
+    id: str
+    data: RelationshipUpdate    # only the fields being changed
+
+
 class DeleteRelationshipOp(BaseModel):
     op: Literal["deleteRelationship"]
     id: str
 
 
 Operation = Annotated[
-    Union[CreatePersonOp, UpdatePersonOp, DeletePersonOp, CreateRelationshipOp, DeleteRelationshipOp],
+    Union[
+        CreatePersonOp, UpdatePersonOp, DeletePersonOp,
+        CreateRelationshipOp, UpdateRelationshipOp, DeleteRelationshipOp,
+    ],
     Field(discriminator="op"),
 ]
 
@@ -83,6 +92,11 @@ def _describe(db, op) -> str:
         return f"delete {_person_name(db, op.id)}"
     if isinstance(op, CreateRelationshipOp):
         return f"link {_person_name(db, op.data.personA)} → {_person_name(db, op.data.personB)}"
+    if isinstance(op, UpdateRelationshipOp):
+        row = db.execute("SELECT person_a, person_b FROM relationships WHERE id = ?", (op.id,)).fetchone()
+        if row:
+            return f"edit link {_person_name(db, row['person_a'])} – {_person_name(db, row['person_b'])}"
+        return "edit link"
     return "remove link"
 
 
@@ -96,6 +110,9 @@ def _apply(db, user: CurrentUser, op) -> None:
         tree_service.delete_person(db, op.id)
     elif isinstance(op, CreateRelationshipOp):
         tree_service.create_relationship(db, user.id, op.data.model_dump(), rel_id=op.id)
+    elif isinstance(op, UpdateRelationshipOp):
+        fields = {f: getattr(op.data, f) for f in op.data.model_fields_set}
+        tree_service.update_relationship(db, op.id, fields)
     elif isinstance(op, DeleteRelationshipOp):
         tree_service.delete_relationship(db, op.id)
 

@@ -38,7 +38,8 @@
     "saving": "Saving…",
     "saveHint": "Save all your changes to the server. Until then only you can see them.",
     "discard": "Discard",
-    "discardHint": "Throw away all unsaved changes"
+    "discardHint": "Throw away all unsaved changes",
+    "timelineHint": "Show birth-year lines across the tree"
   },
   "admin": {
     "title": "User Management",
@@ -104,7 +105,12 @@
     "linkPerson": "Link Person",
     "removeLink": "Remove link",
     "noValue": "—",
-    "apply": "Apply"
+    "apply": "Apply",
+    "coordinatesPlaceholder": "e.g. 42.6977, 23.3219",
+    "coordinatesInvalid": "Use latitude, longitude, e.g. 42.6977, 23.3219",
+    "openMap": "Open on map",
+    "editNotes": "Edit",
+    "notesHint": "Formatting: **bold**, *italic*, - list, # heading, [link text](https://…)"
   },
   "gender": {
     "male": "Male",
@@ -151,12 +157,18 @@
     "cancel": "Cancel"
   },
   "audit": {
-    "created": "Created",
-    "updated": "Updated",
-    "deleted": "Deleted",
-    "action": "Action",
-    "user": "User",
-    "timestamp": "Timestamp"
+    "created": "Added to the tree",
+    "loading": "Loading…",
+    "notSaved": "Not saved yet: history starts once you press Save.",
+    "loadError": "Couldn't load the history.",
+    "unknownUser": "unknown user",
+    "latitude": "Latitude",
+    "longitude": "Longitude",
+    "profilePhoto": "Profile photo",
+    "photoChanged": "changed",
+    "yes": "yes",
+    "no": "no",
+    "notesEdited": "edited (hover to see the new text)"
   },
   "export": {
     "success": "Data exported successfully"
@@ -172,5 +184,19 @@
     "saveFailed": "Nothing was saved. {error}",
     "photosFailed": "Changes saved, but {count} photo change(s) failed and are still waiting: {error}",
     "restoreSkipped": "{count} unsaved change(s) no longer applied (for example, the person was deleted) and were skipped."
+  },
+  "partner": {
+    "editHint": "Edit status and dates",
+    "addDetails": "add details",
+    "status": "Status",
+    "statusNotSet": "— not set —",
+    "statusCurrent": "Together",
+    "statusPast": "Separated / divorced",
+    "statusUnknown": "Unknown",
+    "marriageDate": "Married on",
+    "endDate": "Separated / divorced on",
+    "marriedOn": "married {date}",
+    "endedOn": "ended {date}",
+    "endBeforeStart": "The end date is before the marriage date."
   }
 }

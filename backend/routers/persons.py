@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from database import get_db, rows_to_list, row_to_dict
 from middleware.auth_middleware import CurrentUser, get_current_user, require_roles
 from services import tree_service
+from services.history_service import person_history
 from services.photo_service import (
     delete_all_person_photos,
     delete_person_photo_files,
@@ -99,16 +100,17 @@ def get_person(person_id: str, _: CurrentUser = Depends(get_current_user)):
             "SELECT id, photo_url, thumb_url FROM person_photos WHERE person_id = ? ORDER BY sort_order",
             (person_id,),
         ).fetchall()
-        history = db.execute(
-            "SELECT field, old_value, new_value, user_id, timestamp FROM modification_history WHERE person_id = ? ORDER BY timestamp DESC",
-            (person_id,),
-        ).fetchall()
+        history = person_history(db, person_id)
 
-    return _row_to_person(
-        row,
-        _photo_rows_to_list(photos),
-        [dict(h) for h in history],
-    )
+    return _row_to_person(row, _photo_rows_to_list(photos), history)
+
+
+@router.get("/{person_id}/history")
+def get_person_history(person_id: str, _: CurrentUser = Depends(get_current_user)):
+    with get_db() as db:
+        if not db.execute("SELECT 1 FROM persons WHERE id = ?", (person_id,)).fetchone():
+            raise HTTPException(404, "Person not found")
+        return person_history(db, person_id)
 
 
 @router.post("", status_code=201)

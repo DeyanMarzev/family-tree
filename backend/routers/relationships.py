@@ -74,25 +74,11 @@ def update_relationship(
     body: RelationshipUpdate,
     _: CurrentUser = Depends(require_roles("editor", "admin")),
 ):
+    """Send only the fields to change; null clears one."""
     with get_db() as db:
-        row = db.execute("SELECT * FROM relationships WHERE id = ?", (rel_id,)).fetchone()
-        if not row:
-            raise HTTPException(404, "Relationship not found")
-
-        updates = {}
-        if body.status is not None:
-            updates["status"] = body.status
-        if body.marriageDate is not None:
-            updates["marriage_date"] = body.marriageDate
-        if body.divorceDate is not None:
-            updates["divorce_date"] = body.divorceDate
-
-        if updates:
-            set_clause = ", ".join(f"{k} = ?" for k in updates)
-            db.execute(
-                f"UPDATE relationships SET {set_clause} WHERE id = ?",
-                (*updates.values(), rel_id),
-            )
+        tree_service.update_relationship(
+            db, rel_id, {f: getattr(body, f) for f in body.model_fields_set}
+        )
         row = db.execute("SELECT * FROM relationships WHERE id = ?", (rel_id,)).fetchone()
     return _rel_to_dict(row)
 

@@ -69,7 +69,14 @@ export const useChangesStore = defineStore('changes', () => {
     operations.value.push({ op: 'createRelationship', id, data: { ...data } })
   }
 
+  function recordUpdateRelationship(id, fields) {
+    const target = findOp('createRelationship', id) || findOp('updateRelationship', id)
+    if (target) Object.assign(target.data, fields)
+    else operations.value.push({ op: 'updateRelationship', id, data: { ...fields } })
+  }
+
   function recordDeleteRelationship(id) {
+    operations.value = operations.value.filter(o => !(o.op === 'updateRelationship' && o.id === id))
     if (findOp('createRelationship', id)) {
       operations.value = operations.value.filter(o => !(o.op === 'createRelationship' && o.id === id))
     } else {
@@ -278,6 +285,7 @@ export const useChangesStore = defineStore('changes', () => {
     recordUpdatePerson,
     recordDeletePerson,
     recordCreateRelationship,
+    recordUpdateRelationship,
     recordDeleteRelationship,
     stageProfilePhoto,
     stageGalleryPhoto,

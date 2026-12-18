@@ -58,6 +58,14 @@ export function useCanvas() {
     { deep: true }
   )
 
+  // Year lines on/off
+  watch(
+    () => ui.showTimeline,
+    () => {
+      if (initialized) engine.markDirty()
+    }
+  )
+
   // Watch collapse state — collapsing/expanding a couple or person should redraw
   watch(
     () => [layout.collapsed, layout.collapsedCouples, layout.manuallyPositioned],

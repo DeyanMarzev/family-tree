@@ -179,6 +179,18 @@ export const useFamilyStore = defineStore('family', () => {
     return rel
   }
 
+  // fields: API names (status, marriageDate, divorceDate); null/"" clears
+  function updateRelationshipLocal(id, fields) {
+    const idx = relationships.value.findIndex(r => r.id === id)
+    if (idx === -1) return null
+    const rel = { ...relationships.value[idx] }
+    if ('status' in fields) rel.status = fields.status || null
+    if ('marriageDate' in fields) rel.startDate = fields.marriageDate || null
+    if ('divorceDate' in fields) rel.endDate = fields.divorceDate || null
+    relationships.value[idx] = rel
+    return rel
+  }
+
   function deleteRelationshipLocal(id) {
     relationships.value = relationships.value.filter(r => r.id !== id)
   }
@@ -204,6 +216,8 @@ export const useFamilyStore = defineStore('family', () => {
         try { validateRelationship(op.data) } catch { return false }
         createRelationshipLocal(op.id, op.data)
         return true
+      case 'updateRelationship':
+        return updateRelationshipLocal(op.id, op.data) !== null
       case 'deleteRelationship':
         if (!relationships.value.some(r => r.id === op.id)) return false
         deleteRelationshipLocal(op.id)
@@ -351,15 +365,22 @@ export const useFamilyStore = defineStore('family', () => {
     return rel
   }
 
-  // Not used by the UI at the moment, and not staged for admins.
+  // Partner status and dates. changes: { status?, startDate?, endDate? };
+  // only the fields that differ are sent.
   async function updateRelationship(id, changes) {
-    const payload = {
-      status: changes.status || null,
-      marriageDate: changes.startDate || null,
-      divorceDate: changes.endDate || null,
+    const existing = relationships.value.find(r => r.id === id)
+    if (!existing) return null
+    const fields = {}
+    if ('status' in changes && (changes.status || null) !== existing.status) fields.status = changes.status || null
+    if ('startDate' in changes && (changes.startDate || null) !== existing.startDate) fields.marriageDate = changes.startDate || null
+    if ('endDate' in changes && (changes.endDate || null) !== existing.endDate) fields.divorceDate = changes.endDate || null
+    if (Object.keys(fields).length === 0) return existing
+    if (isStaging()) {
+      const rel = updateRelationshipLocal(id, fields)
+      useChangesStore().recordUpdateRelationship(id, fields)
+      return rel
     }
-    const updated = await api.put(`/relationships/${id}`, payload)
-    const rel = relFromApi(updated)
+    const rel = relFromApi(await api.put(`/relationships/${id}`, fields))
     const idx = relationships.value.findIndex(r => r.id === id)
     if (idx !== -1) relationships.value[idx] = rel
     return rel

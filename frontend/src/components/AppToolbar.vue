@@ -23,6 +23,14 @@
     <button class="toolbar-btn" @click="emit('fitAll')" :title="$t('toolbar.fitAll')">
       <span>⊡</span>
     </button>
+    <button
+      class="toolbar-btn toolbar-btn-timeline"
+      :class="{ active: ui.showTimeline }"
+      @click="ui.toggleTimeline()"
+      :title="$t('toolbar.timelineHint')"
+    >
+      📅 <span>{{ $t('toolbar.timeline') }}</span>
+    </button>
 
     <!-- Lock Position toggle (on = cards locked; off = arrange mode) + undo/redo (admins) -->
     <template v-if="auth.isAdmin">
