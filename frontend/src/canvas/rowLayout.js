@@ -537,6 +537,29 @@ function assignBusLanes(families) {
 }
 
 /**
+ * The same layout with some people left out (a folded branch). Nothing moves:
+ * their cards and lines are simply not drawn, and a bar that led to them
+ * gets shorter.
+ */
+export function withoutHidden(layout, hidden) {
+  if (!hidden || hidden.size === 0) return layout
+  const positions = new Map([...layout.positions].filter(([id]) => !hidden.has(id)))
+  const partnerLines = layout.partnerLines.filter(p => !hidden.has(p.a) && !hidden.has(p.b))
+  const families = []
+  for (const f of layout.families) {
+    if (f.parents.every(p => hidden.has(p))) continue
+    const drops = f.drops.filter(d => !hidden.has(d.id))
+    if (!drops.length) continue
+    families.push({
+      ...f, drops,
+      minX: Math.min(f.tx, ...drops.map(d => d.x)),
+      maxX: Math.max(f.tx, ...drops.map(d => d.x)),
+    })
+  }
+  return { ...layout, positions, partnerLines, families }
+}
+
+/**
  * The selected person, their partners, all their ancestors and all their
  * descendants. Used to fade everyone else.
  */

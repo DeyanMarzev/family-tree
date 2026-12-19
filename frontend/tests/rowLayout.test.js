@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { rowLayout, lineageOf, ROW_CARD_W, ROW_CARD_H, ROW_H } from '@/canvas/rowLayout'
+import { rowLayout, withoutHidden, lineageOf, ROW_CARD_W, ROW_CARD_H, ROW_H } from '@/canvas/rowLayout'
+import { computeHiddenPersonIds } from '@/canvas/connectionRenderer'
 import { initials } from '@/canvas/cardRenderer'
 
 const person = (id, dob, gender) => [id, { id, dob: dob ? `${dob}-01-01` : null, gender }]
@@ -143,6 +144,25 @@ describe('row layout', () => {
     expect(rowLayout(new Map(), []).positions.size).toBe(0)
     expect(rowLayout(null, null).positions.size).toBe(0)
     expect(rowLayout(people('solo', 'other'), []).positions.size).toBe(2)
+  })
+})
+
+describe('folding a couple', () => {
+  it('hides the branch below and moves nobody else', () => {
+    const { persons, rels } = sampleTree()
+    const full = rowLayout(persons, rels)
+    const hidden = computeHiddenPersonIds(rels, new Set(['c|e']))
+    expect([...hidden].sort()).toEqual(['k4', 'k5', 'x', 'y'])
+    const folded = withoutHidden(full, hidden)
+    for (const [id, p] of folded.positions) expect(p).toEqual(full.positions.get(id))
+    expect(folded.positions.size).toBe(persons.size - hidden.size)
+    // No line leads to a hidden person
+    for (const f of folded.families) {
+      for (const d of f.drops) expect(hidden.has(d.id)).toBe(false)
+    }
+    for (const p of folded.partnerLines) expect(hidden.has(p.a) || hidden.has(p.b)).toBe(false)
+    // The couple itself stays, with its line
+    expect(folded.partnerLines.some(p => p.coupleKey === 'c|e')).toBe(true)
   })
 })
 

@@ -130,7 +130,7 @@ The toolbar switches between two layouts (remembered per browser, **Rows** by de
   - Lines: a trunk from the couple, a bar just above the children's row, a short drop to each child. Bars in the same gap are put at different heights so none run along each other; a line that has to skip a row goes through the gaps between cards. Former partners (status "Separated / divorced") have a dashed grey line.
   - Compact cards: a gender stripe, photo or initials, name, years and birthplace. Below 60% zoom only the name (large), below 16% just the coloured block. Deceased people have a slightly grey card.
   - Selecting one person keeps them, their partners, ancestors and descendants bright (lines to them in the accent colour) and fades the rest.
-  - Collapsing a couple closes up the rows and keeps that couple where it was on screen. Cards can't be dragged.
+  - Collapsing a couple only hides what is below it: the layout always includes everyone, so no other card moves. Cards can't be dragged.
 - **Free**: the earlier layout, described in the rest of this section.
 
 - Cards: round photo, name, years (`~1952` about, `<1952` before, `>1952` after). Colour by gender; dimmed if deceased.

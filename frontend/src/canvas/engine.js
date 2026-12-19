@@ -2,7 +2,7 @@
 
 import { drawCard, drawCompactCard, CARD_W, CARD_H, setImageLoadCallback } from './cardRenderer.js'
 import { drawConnections, computeHiddenPersonIds } from './connectionRenderer.js'
-import { rowLayout, lineageOf, ROW_CARD_W, ROW_CARD_H } from './rowLayout.js'
+import { rowLayout, withoutHidden, lineageOf, ROW_CARD_W, ROW_CARD_H } from './rowLayout.js'
 import { drawRowConnections } from './rowConnections.js'
 import { dateYear } from '@/utils/dates'
 
@@ -44,10 +44,9 @@ function cardH() { return isRows() ? ROW_CARD_H : CARD_H }
 
 // The row layout is worked out again only when the family or what is
 // collapsed changes, not on every pan or zoom.
+// The layout always includes everyone, so folding a branch only hides it:
+// every other card stays where it is.
 let rowCache = null
-// After folding or unfolding a couple, keep that couple where it was on
-// screen while the rows around it close up or open.
-let keepOnScreen = null   // { id, sx, sy }
 export function invalidateLayout() {
   rowCache = null
   markDirty()
@@ -59,19 +58,10 @@ function getRowLayout() {
   const hidden = computeHiddenPersonIds(familyStore.relationships, layoutStore?.getCollapsedCouplesSet(userId) || new Set())
   const collapsed = layoutStore?.getCollapsedSet(userId) || new Set()
   const memo = new Map()
-  const shown = new Map()
   for (const person of familyStore.persons.values()) {
-    if (hidden.has(person.id)) continue
-    if (isHiddenByPersonCollapse(person.id, collapsed, memo)) continue
-    shown.set(person.id, person)
+    if (isHiddenByPersonCollapse(person.id, collapsed, memo)) hidden.add(person.id)
   }
-  rowCache = rowLayout(shown, familyStore.relationships)
-  const keep = keepOnScreen && rowCache.positions.get(keepOnScreen.id)
-  if (keep) {
-    transform.x = keepOnScreen.sx - keep.x * transform.scale
-    transform.y = keepOnScreen.sy - keep.y * transform.scale
-  }
-  keepOnScreen = null
+  rowCache = withoutHidden(rowLayout(familyStore.persons, familyStore.relationships), hidden)
   return rowCache
 }
 
@@ -199,7 +189,6 @@ export function render() {
   ctx.fillStyle = colors.bg
   ctx.fillRect(0, 0, cssW, cssH)
 
-  // Positions first: a new row layout may move the view (keepOnScreen)
   const positions = getEffectivePositions()
   lastEffectivePositions = positions
 
@@ -700,12 +689,6 @@ function handleDown(sx, sy, shiftKey, isTouchHighlightOnly, altKey = false) {
 
   if (hit?.type === 'coupleToggle') {
     const userId = uiStore?.currentUserId || 'default'
-    const anchorId = hit.coupleKey.split('|')[0]
-    const anchor = lastEffectivePositions.get(anchorId)
-    if (isRows() && anchor) {
-      const s = worldToScreen(anchor.x, anchor.y)
-      keepOnScreen = { id: anchorId, sx: s.x, sy: s.y }
-    }
     layoutStore?.toggleCoupleCollapse(userId, hit.coupleKey)
     return
   }
