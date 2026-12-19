@@ -30,34 +30,23 @@ A new password stops new logins, but anyone who already logged in with the old o
 
 **Between A and B, don't edit the tree.** With the old backend still running, events, parent types, sources and places of death/marriage don't save, the change history shows "not saved yet", and live updates are off. Everything else works, so viewing is fine.
 
-Allow about an hour. Nothing in Part A or B deletes anything: the old Pages project and the old backend folder stay until Part C.
+Allow about an hour. Nothing in Part A or B deletes anything: the old backend folder stays until Part C.
 
 ---
 
 ## Part A — Website: connect Cloudflare Pages to GitHub
 
-Cloudflare can't switch an existing wrangler (Direct Upload) project to GitHub, so you make a new project and move the domain to it.
+*Done on 19 Dec 2026.* The current Cloudflare dashboard's **Create application → From Git repository** makes a **Worker**, not a Pages site, so don't use it. Instead, Git was connected to the existing Pages project, which keeps tree.deyan.uk where it was (no domain move):
 
-**A1. Create the project.** Cloudflare dashboard → **Workers & Pages** → **Create** → **Pages** tab → **Connect to Git**.
-- Sign in to GitHub when asked and allow access to **only** the `DeyanMarzev/family-tree` repository.
-- Project name: something new, e.g. `family-tree-web` (your old project keeps its name).
-- Production branch: `main`.
-- Framework preset: **None** (or Vite).
-- Build command: `npm run build`
-- Build output directory: `dist`
-- **Root directory (advanced): `frontend`**
-- Environment variables (advanced): `NODE_VERSION` = `22`
-- **Save and Deploy.**
+**A1. Connect Git to the existing project.** Workers & Pages → **familytree** → **Settings** → **Git repository** → **Connect**.
+- Under **Variables and secrets**, first delete any `VITE_API_URL` there: the repo's `frontend/.env` sets it (`https://api.deyan.uk/api`), and a dashboard value would override it at build time.
+- Add a **Text** variable `NODE_VERSION` = `22`.
+- GitHub: allow access to **only** the `DeyanMarzev/family-tree` repository.
+- Production branch `main`, framework preset **None**, build command `npm run build`, build output directory `dist`, root directory `frontend`.
 
-The API address (`https://api.deyan.uk/api`) comes from `frontend/.env` in the repo, so no other variables are needed.
+**A2. Check the build.** **Deployments** tab: the newest row should show the latest commit on `main` with a green tick. As soon as it succeeds, tree.deyan.uk serves the new version. If it fails, the previous version stays live; if the new one misbehaves, **⋯ → Rollback** on an older deployment.
 
-**A2. Check the build.** It takes a minute or two. It must end with "Success". Opening the `….pages.dev` link should show the login screen. Logging in there won't work yet, because the backend only accepts requests from tree.deyan.uk. That's expected.
-
-**A3. Move the domain.**
-1. Old project → **Custom domains** → `tree.deyan.uk` → **Remove**.
-2. New project → **Custom domains** → **Set up a custom domain** → `tree.deyan.uk` → **Activate**. Because the DNS is on Cloudflare, it updates the record itself.
-
-The site may be unavailable for a few minutes in between.
+**A3.** (Not needed: the domain never moved.)
 
 **A4. Check.** Open https://tree.deyan.uk in a private window and log in. The tree and photos should look as before; the detail panel has new sections (birth, death, events). The backend is still the old one, so **Download full backup** won't work and new fields won't save until Part B. Go straight on to Part B.
 
@@ -197,7 +186,7 @@ sudo rm -rf /home/familytree/backend                       # the old copied fold
 sudo rm /home/familytree/.cloudflared/config.yml           # unused: the tunnel runs from /etc/cloudflared/config.yml
 ```
 
-In Cloudflare, delete the old wrangler Pages project (Workers & Pages → old project → Settings → Delete).
+In Cloudflare, **keep the familytree project**: it is the live website, now built from GitHub. Nothing to delete there.
 
 Keep `/mnt/ssd/family-tree/before-git-update-….tgz` for a few months.
 
