@@ -173,7 +173,7 @@ export { imageCache }
 // name, and the years with the birthplace. Zoomed out it shows only the name,
 // and further out only the coloured block, so the overview stays readable.
 
-const AVATAR_R = 21
+const AVATAR_R = 30
 const STRIPE_W = 5
 export const LOD_NAME_ONLY = 0.6   // below this zoom: name only
 export const LOD_BLOCK = 0.16      // below this zoom: no text
@@ -246,7 +246,7 @@ export function drawCompactCard(ctx, person, pos, colors, scale, isSelected, fad
   }
 
   // Photo, or initials on a tinted circle
-  const ax = x + STRIPE_W + 10 + AVATAR_R
+  const ax = x + STRIPE_W + 9 + AVATAR_R
   const ay = y + h / 2
   ctx.save()
   ctx.beginPath()
@@ -263,28 +263,47 @@ export function drawCompactCard(ctx, person, pos, colors, scale, isSelected, fad
     ctx.fillStyle = tint
     ctx.fillRect(ax - AVATAR_R, ay - AVATAR_R, AVATAR_R * 2, AVATAR_R * 2)
     ctx.fillStyle = stripe
-    ctx.font = '600 14px sans-serif'
+    ctx.font = '600 19px sans-serif'
     ctx.textAlign = 'center'
     ctx.fillText(initials(person), ax, ay + 1)
   }
   ctx.restore()
 
-  // Name and details
-  const tx = ax + AVATAR_R + 10
-  const room = x + w - 8 - tx
+  // Name and details, up to three lines, centred on the card. A name that
+  // doesn't fit on one line goes on two (first name, family name); the
+  // years and birthplace then share the last line.
+  const tx = ax + AVATAR_R + 9
+  const room = x + w - 7 - tx
   ctx.textAlign = 'left'
-  ctx.fillStyle = colors.cardText
-  ctx.font = '600 13px sans-serif'
-  ctx.fillText(truncate(ctx, displayName(person), room), tx, y + h / 2 - 9)
+  const NAME_FONT = '600 13px sans-serif'
+  const DETAIL_FONT = '11px sans-serif'
 
   const born = shortYear(person.dob)
   const died = person.deceased ? (shortYear(person.dod) || '†') : ''
   const years = died ? `${born || '?'} – ${died}` : (born ? `* ${born}` : '')
-  const details = [years, person.placeOfBirth].filter(Boolean).join(' · ')
-  if (details) {
-    ctx.font = '11px sans-serif'
-    ctx.fillStyle = colors.cardSubtext
-    ctx.fillText(truncate(ctx, details, room), tx, y + h / 2 + 10)
+  const place = person.placeOfBirth || ''
+
+  ctx.font = NAME_FONT
+  const name = displayName(person)
+  const lines = []
+  if (ctx.measureText(name).width <= room || !(person.firstName && person.thirdName)) {
+    lines.push({ text: name, font: NAME_FONT })
+    if (years) lines.push({ text: years, font: DETAIL_FONT })
+    if (place) lines.push({ text: place, font: DETAIL_FONT })
+  } else {
+    lines.push({ text: person.firstName, font: NAME_FONT }, { text: person.thirdName, font: NAME_FONT })
+    const details = [years, place].filter(Boolean).join(' · ')
+    if (details) lines.push({ text: details, font: DETAIL_FONT })
+  }
+
+  const lineH = l => (l.font === NAME_FONT ? 17 : 15)
+  const total = lines.reduce((s, l) => s + lineH(l), 0)
+  let ly = y + (h - total) / 2
+  for (const l of lines) {
+    ctx.font = l.font
+    ctx.fillStyle = l.font === NAME_FONT ? colors.cardText : colors.cardSubtext
+    ctx.fillText(truncate(ctx, l.text, room), tx, ly + lineH(l) / 2)
+    ly += lineH(l)
   }
   ctx.restore()
 }

@@ -11,7 +11,7 @@
 import { dateYear } from '@/utils/dates'
 
 export const ROW_CARD_W = 184
-export const ROW_CARD_H = 60
+export const ROW_CARD_H = 84
 const PARTNER_GAP = 40   // between two partner cards
 const SIBLING_GAP = 24   // between blocks that share a parent
 const FAMILY_GAP = 64    // between unrelated neighbours
