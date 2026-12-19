@@ -65,6 +65,22 @@ describe('row layout', () => {
     expect(pos.get('wife').y - pos.get('r3').y).toBe(ROW_H)
   })
 
+  it('moves a whole branch of ancestors down so no line skips a row', () => {
+    // On the father's side a marriage across generations (y is p's aunt)
+    // pushes the child a row down. The mother and her parent, who have no
+    // other ties, must come down with it instead of leaving a gap.
+    const { positions: pos } = rowLayout(
+      people('g', 'mum', 'kid', 'p', 'y', 'x', 'r'),
+      [
+        parent('g', 'mum'), parent('mum', 'kid'), parent('p', 'kid'),
+        partner('p', 'y'), parent('r', 'y'), parent('r', 'x'), parent('x', 'p'),
+      ],
+    )
+    expect(pos.get('kid').y - pos.get('mum').y).toBe(ROW_H)
+    expect(pos.get('mum').y - pos.get('g').y).toBe(ROW_H)
+    expect(pos.get('kid').y - pos.get('p').y).toBe(ROW_H)
+  })
+
   it('places a child by its birth parents, not a step-parent', () => {
     const { persons, rels } = sampleTree()
     const { positions: pos, families } = rowLayout(persons, rels)

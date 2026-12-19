@@ -265,6 +265,47 @@ function assignGenerations(n, parentsU, childrenU) {
     if (!changed) break
   }
 
+  // Move whole branches to close a skipped row: a block with everyone above it
+  // one row down (or with everyone below it one row up), together with any
+  // relatives hanging only from that group, when no line out of the group gets
+  // too short. Each move shortens at least one line, so this always ends.
+  const shiftBranch = (u, down) => {
+    const [along, back] = down ? [parentsU, childrenU] : [childrenU, parentsU]
+    const group = new Set([u])
+    const stack = [u]
+    while (stack.length) {
+      for (const p of along[stack.pop()]) if (!group.has(p)) { group.add(p); stack.push(p) }
+    }
+    for (let grew = true; grew;) {
+      grew = false
+      for (const g of [...group]) {
+        for (const c of back[g]) {
+          if (group.has(c) || back[c].size) continue
+          if ([...along[c]].every(p => group.has(p))) { group.add(c); grew = true }
+        }
+      }
+    }
+    let out = 0
+    for (const g of group) {
+      for (const c of back[g]) {
+        if (group.has(c)) continue
+        if (Math.abs(gen[c] - gen[g]) < 2) return false
+        out++
+      }
+    }
+    if (!out) return false
+    for (const g of group) gen[g] += down ? 1 : -1
+    return true
+  }
+  for (let pass = 0; pass < 4 * n; pass++) {
+    let moved = false
+    for (let u = 0; u < n && !moved; u++) {
+      moved = (childrenU[u].size > 0 && shiftBranch(u, true)) ||
+        (parentsU[u].size > 0 && shiftBranch(u, false))
+    }
+    if (!moved) break
+  }
+
   const min = Math.min(...gen)
   return gen.map(g => g - min)
 }
