@@ -24,8 +24,19 @@
       <span>⊡</span>
     </button>
 
-    <!-- Lock Position toggle (on = cards locked; off = arrange mode) + undo/redo (admins) -->
-    <template v-if="auth.isAdmin">
+    <!-- Automatic rows or the hand-placed layout -->
+    <div class="toolbar-divider"></div>
+    <button
+      class="toolbar-btn"
+      @click="ui.toggleLayoutMode()"
+      :title="$t('toolbar.layoutHint')"
+    >
+      {{ ui.layoutMode === 'rows' ? '☰' : '✥' }}
+      <span>{{ ui.layoutMode === 'rows' ? $t('toolbar.layoutRows') : $t('toolbar.layoutFree') }}</span>
+    </button>
+
+    <!-- Lock Position toggle (on = cards locked; off = arrange mode) + undo/redo (admins, free layout) -->
+    <template v-if="auth.isAdmin && ui.layoutMode === 'free'">
       <div class="toolbar-divider"></div>
       <button
         class="toolbar-btn"

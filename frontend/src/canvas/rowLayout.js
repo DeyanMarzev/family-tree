@@ -1,0 +1,570 @@
+// Row layout — one row per generation, fully automatic.
+//
+// Couples (and anyone with several partners) form one block that is never
+// split. Each block gets a generation from its relationships (a child one row
+// below its parents, partners in the same row), so a family whose ancestors
+// go back further does not push its in-laws out of line. Within a row, blocks
+// are ordered to keep lines from crossing, children are centred under their
+// parents, and siblings run in birth order. The result also carries the
+// geometry of every line, so drawing needs no layout knowledge.
+
+import { dateYear } from '@/utils/dates'
+
+export const ROW_CARD_W = 184
+export const ROW_CARD_H = 60
+const PARTNER_GAP = 40   // between two partner cards
+const SIBLING_GAP = 24   // between blocks that share a parent
+const FAMILY_GAP = 64    // between unrelated neighbours
+const ROW_GAP = 116      // vertical space between rows, where the lines run
+export const ROW_H = ROW_CARD_H + ROW_GAP
+const START_X = 80
+const START_Y = 80
+const BUS_OFFSET = 24    // first bus line this far above the children's row
+const LANE_GAP = 12      // further bus lines in the same gap
+const MAX_LANES = 6
+const ORDER_SWEEPS = 12
+const X_PASSES = 30
+
+const isBirth = r => (r.parentType || 'birth') === 'birth'
+export const pairKey = (a, b) => [a, b].sort().join('|')
+
+/**
+ * @param {Map<string, Object>} persons  Only the people to show
+ * @param {Array} relationships  All relationships (others are ignored)
+ * @returns {{ positions: Map<string,{x,y}>, partnerLines: Array, families: Array, rows: number }}
+ */
+export function rowLayout(persons, relationships) {
+  const result = { positions: new Map(), partnerLines: [], families: [], rows: 0 }
+  if (!persons || persons.size === 0) return result
+
+  const ids = Array.from(persons.keys())
+  const rels = (Array.isArray(relationships) ? relationships : []).filter(r =>
+    r.personA !== r.personB && persons.has(r.personA) && persons.has(r.personB))
+  const parentLinks = rels.filter(r => r.type === 'parent-child')
+  const year = id => dateYear(persons.get(id)?.dob) ?? null
+  const yearKey = id => year(id) ?? 9999
+
+  // A child is placed by its birth parents; adoptive, step and foster links
+  // only place a child who has no birth parent shown.
+  const hasBirthParent = new Set(parentLinks.filter(isBirth).map(r => r.personB))
+  const placeLinks = parentLinks.filter(r => isBirth(r) || !hasBirthParent.has(r.personB))
+
+  // ---- Partners and blocks ----
+  const partnersOf = new Map(ids.map(id => [id, []]))
+  const partnerRel = new Map()
+  for (const r of rels) {
+    if (r.type !== 'partner') continue
+    const key = pairKey(r.personA, r.personB)
+    if (partnerRel.has(key)) continue
+    partnerRel.set(key, r)
+    partnersOf.get(r.personA).push(r.personB)
+    partnersOf.get(r.personB).push(r.personA)
+  }
+
+  const units = []            // { members: [ids] }
+  const unitOf = new Map()
+  for (const id of ids) {
+    if (unitOf.has(id)) continue
+    const comp = []
+    const stack = [id]
+    unitOf.set(id, units.length)
+    while (stack.length) {
+      const cur = stack.pop()
+      comp.push(cur)
+      for (const p of partnersOf.get(cur)) {
+        if (!unitOf.has(p)) { unitOf.set(p, units.length); stack.push(p) }
+      }
+    }
+    units.push({ members: orderPartners(comp, partnersOf) })
+  }
+  const n = units.length
+
+  // ---- Block-to-block parent links ----
+  const edges = []            // { pu, cu, p, c }
+  const parentsU = units.map(() => new Set())
+  const childrenU = units.map(() => new Set())
+  for (const r of placeLinks) {
+    const pu = unitOf.get(r.personA)
+    const cu = unitOf.get(r.personB)
+    if (pu === cu) continue
+    edges.push({ pu, cu, p: r.personA, c: r.personB })
+    parentsU[cu].add(pu)
+    childrenU[pu].add(cu)
+  }
+
+  const gen = assignGenerations(n, parentsU, childrenU)
+  const rowCount = Math.max(...gen) + 1
+  result.rows = rowCount
+
+  // ---- Order blocks within each row ----
+  const unitYear = u => Math.min(...units[u].members.map(yearKey))
+  const rows = initialOrder(n, gen, rowCount, parentsU, childrenU, unitYear, edges, yearKey)
+  const width = u => units[u].members.length * ROW_CARD_W + (units[u].members.length - 1) * PARTNER_GAP
+  const share = (a, b) => [...parentsU[a]].some(p => parentsU[b].has(p))
+  const gapBetween = (a, b) => share(a, b) ? SIBLING_GAP : FAMILY_GAP
+
+  reduceCrossings(rows, parentsU, childrenU, width, gapBetween, unitYear, edges)
+
+  // Rough positions, used to choose which partner goes on which side
+  let x = packRows(rows, width, gapBetween)
+  for (const row of rows) {
+    for (const u of row) orientPartners(u, units, edges, x, width, parentsU, childrenU, persons)
+  }
+
+  // ---- Horizontal positions: children under parents, parents over children ----
+  const memberOffset = (u, id) => {
+    const j = units[u].members.indexOf(id)
+    return j * (ROW_CARD_W + PARTNER_GAP) + ROW_CARD_W / 2
+  }
+  // Where a parent link starts: between the two parents when they are partners
+  // side by side, otherwise under the parent's own card.
+  const parentsOfChild = new Map()
+  for (const r of placeLinks) {
+    if (!parentsOfChild.has(r.personB)) parentsOfChild.set(r.personB, [])
+    parentsOfChild.get(r.personB).push(r.personA)
+  }
+  const parentAnchor = (pu, p, c) => {
+    const members = units[pu].members
+    const j = members.indexOf(p)
+    for (const other of parentsOfChild.get(c) || []) {
+      const k = members.indexOf(other)
+      if (k >= 0 && Math.abs(k - j) === 1) {
+        return Math.max(j, k) * (ROW_CARD_W + PARTNER_GAP) - PARTNER_GAP / 2
+      }
+    }
+    return memberOffset(pu, p)
+  }
+  const edgeIn = units.map(() => [])
+  const edgeOut = units.map(() => [])
+  for (const e of edges) {
+    const link = { ...e, pa: parentAnchor(e.pu, e.p, e.c), ca: memberOffset(e.cu, e.c) }
+    edgeIn[e.cu].push(link)
+    edgeOut[e.pu].push(link)
+  }
+
+  // Each row in turn is placed where its links to the rows above and below
+  // are shortest overall (least squares), keeping its order and gaps. A block
+  // with no links barely resists, so it moves aside for one that has some.
+  const placeRow = row => {
+    const wants = row.map(u => [
+      ...edgeIn[u].map(e => x[e.pu] + e.pa - e.ca),
+      ...edgeOut[u].map(e => x[e.cu] + e.ca - e.pa),
+    ])
+    const desired = row.map((u, i) => wants[i].length ? wants[i].reduce((s, v) => s + v, 0) / wants[i].length : x[u])
+    const weight = wants.map(w => w.length || 0.01)
+    const placed = fitInOrder(row, desired, weight, width, gapBetween)
+    row.forEach((u, i) => { x[u] = placed[i] })
+  }
+  for (let pass = 0; pass < X_PASSES; pass++) {
+    for (let r = 0; r < rowCount; r++) placeRow(rows[r])
+    for (let r = rowCount - 1; r >= 0; r--) placeRow(rows[r])
+  }
+
+  // ---- Card positions ----
+  let minX = Infinity
+  for (let u = 0; u < n; u++) minX = Math.min(minX, x[u])
+  const shift = START_X - minX
+  const rowY = r => START_Y + r * ROW_H
+  for (let u = 0; u < n; u++) {
+    units[u].members.forEach((id, j) => {
+      result.positions.set(id, { x: Math.round(x[u] + shift + j * (ROW_CARD_W + PARTNER_GAP)), y: rowY(gen[u]) })
+    })
+  }
+
+  // ---- Lines ----
+  const pos = result.positions
+  for (const [key, rel] of partnerRel) {
+    const [a, b] = [rel.personA, rel.personB]
+    const [l, r] = pos.get(a).x <= pos.get(b).x ? [a, b] : [b, a]
+    const pl = pos.get(l), pr = pos.get(r)
+    const adjacent = Math.abs(units[unitOf.get(a)].members.indexOf(a) - units[unitOf.get(b)].members.indexOf(b)) === 1
+    result.partnerLines.push({
+      a: l, b: r, coupleKey: key, adjacent,
+      past: rel.status === 'past',
+      x1: pl.x + ROW_CARD_W, x2: pr.x, y: pl.y + ROW_CARD_H / 2,
+      midX: (pl.x + ROW_CARD_W + pr.x) / 2,
+    })
+  }
+  result.families = buildFamilies(parentLinks, pos, units, unitOf)
+  assignBusLanes(result.families)
+  return result
+}
+
+// Partners in a block, in order: a chain follows the partner links; anyone
+// with three or more partners stands in the middle of them.
+function orderPartners(comp, partnersOf) {
+  if (comp.length <= 2) return comp
+  const inComp = new Set(comp)
+  const deg = id => partnersOf.get(id).filter(p => inComp.has(p)).length
+  if (comp.every(id => deg(id) <= 2)) {
+    const start = comp.find(id => deg(id) === 1) ?? comp[0]
+    const order = [start]
+    const seen = new Set(order)
+    let cur = start
+    for (;;) {
+      const next = partnersOf.get(cur).find(p => inComp.has(p) && !seen.has(p))
+      if (!next) break
+      order.push(next); seen.add(next); cur = next
+    }
+    for (const id of comp) if (!seen.has(id)) order.push(id)
+    return order
+  }
+  const hub = comp.reduce((best, id) => deg(id) > deg(best) ? id : best, comp[0])
+  const others = comp.filter(id => id !== hub)
+  const half = Math.ceil(others.length / 2)
+  return [...others.slice(0, half), hub, ...others.slice(half)]
+}
+
+// Generation of each block. Counted relative to relatives (parent one row up,
+// child one row down), so it does not matter which side of a marriage has more
+// recorded ancestors. Then children are kept below their parents, and blocks
+// are nudged to shorten the links that skip a row.
+function assignGenerations(n, parentsU, childrenU) {
+  const gen = new Array(n).fill(null)
+  for (let s = 0; s < n; s++) {
+    if (gen[s] !== null) continue
+    const comp = [s]
+    gen[s] = 0
+    const queue = [s]
+    while (queue.length) {
+      const u = queue.shift()
+      for (const p of parentsU[u]) if (gen[p] === null) { gen[p] = gen[u] - 1; queue.push(p); comp.push(p) }
+      for (const c of childrenU[u]) if (gen[c] === null) { gen[c] = gen[u] + 1; queue.push(c); comp.push(c) }
+    }
+    const min = Math.min(...comp.map(u => gen[u]))
+    for (const u of comp) gen[u] -= min
+  }
+
+  // Children below parents (repeat until settled; bounded in case of loops in the data)
+  for (let pass = 0; pass < n + 1; pass++) {
+    let changed = false
+    for (let u = 0; u < n; u++) {
+      for (const p of parentsU[u]) {
+        if (gen[u] < gen[p] + 1) { gen[u] = gen[p] + 1; changed = true }
+      }
+    }
+    if (!changed) break
+  }
+
+  // Shorten links: move each block towards its relatives within what its
+  // parents and children allow.
+  for (let pass = 0; pass < 8; pass++) {
+    let changed = false
+    for (let u = 0; u < n; u++) {
+      const ps = [...parentsU[u]].map(p => gen[p])
+      const cs = [...childrenU[u]].map(c => gen[c])
+      if (!ps.length && !cs.length) continue
+      const lo = ps.length ? Math.max(...ps) + 1 : -Infinity
+      const hi = cs.length ? Math.min(...cs) - 1 : Infinity
+      if (lo > hi) continue
+      const targets = [...ps.map(g => g + 1), ...cs.map(g => g - 1)].sort((a, b) => a - b)
+      const median = targets[Math.floor((targets.length - 1) / 2)]
+      const g = Math.min(hi, Math.max(lo, median))
+      if (g !== gen[u]) { gen[u] = g; changed = true }
+    }
+    if (!changed) break
+  }
+
+  const min = Math.min(...gen)
+  return gen.map(g => g - min)
+}
+
+// First order: walk the families from the oldest couple down, children in
+// birth order, so relatives start out next to each other.
+function initialOrder(n, gen, rowCount, parentsU, childrenU, unitYear, edges, yearKey) {
+  const childYear = new Map()
+  for (const e of edges) {
+    const y = yearKey(e.c)
+    if (!childYear.has(e.cu) || y < childYear.get(e.cu)) childYear.set(e.cu, y)
+  }
+  const rows = Array.from({ length: rowCount }, () => [])
+  const seen = new Set()
+  const visit = start => {
+    const stack = [start]
+    while (stack.length) {
+      const u = stack.pop()
+      if (seen.has(u)) continue
+      seen.add(u)
+      rows[gen[u]].push(u)
+      const kids = [...childrenU[u]].sort((a, b) => (childYear.get(a) ?? 9999) - (childYear.get(b) ?? 9999))
+      const next = [...kids.flatMap(c => [c, ...parentsU[c]]), ...parentsU[u]]
+      for (let i = next.length - 1; i >= 0; i--) if (!seen.has(next[i])) stack.push(next[i])
+    }
+  }
+  const roots = Array.from({ length: n }, (_, u) => u)
+    .sort((a, b) => gen[a] - gen[b] || unitYear(a) - unitYear(b))
+  for (const u of roots) visit(u)
+  return rows
+}
+
+// Barycentre sweeps: each block moves towards the middle of its parents (going
+// down) or children (going up). Keeps the order with the fewest crossings.
+function reduceCrossings(rows, parentsU, childrenU, width, gapBetween, unitYear, edges) {
+  const score = () => countCrossings(rows, edges)
+  let best = rows.map(r => r.slice())
+  let bestScore = score()
+  const sortRow = (row, neighbours, x) => {
+    const key = new Map(row.map(u => {
+      const ns = [...neighbours(u)].filter(v => x[v] !== undefined)
+      return [u, ns.length ? ns.reduce((s, v) => s + x[v], 0) / ns.length : x[u]]
+    }))
+    row.sort((a, b) => key.get(a) - key.get(b) || unitYear(a) - unitYear(b))
+  }
+  // Each round ends going down, so siblings finish grouped under their parents
+  for (let sweep = 0; sweep < ORDER_SWEEPS; sweep++) {
+    let x = centres(rows, width, gapBetween)
+    for (let r = rows.length - 2; r >= 0; r--) {
+      sortRow(rows[r], u => childrenU[u].size ? childrenU[u] : parentsU[u], x)
+      x = centres(rows, width, gapBetween)
+    }
+    for (let r = 1; r < rows.length; r++) {
+      sortRow(rows[r], u => parentsU[u].size ? parentsU[u] : childrenU[u], x)
+      x = centres(rows, width, gapBetween)
+    }
+    const s = score()
+    if (s < bestScore) { bestScore = s; best = rows.map(r => r.slice()) }
+  }
+  rows.forEach((row, i) => { row.splice(0, row.length, ...best[i]) })
+}
+
+function countCrossings(rows, edges) {
+  const index = new Map()
+  const rowOf = new Map()
+  rows.forEach((row, r) => row.forEach((u, i) => { index.set(u, i); rowOf.set(u, r) }))
+  const byRow = new Map()
+  for (const e of edges) {
+    const r = rowOf.get(e.pu)
+    if (rowOf.get(e.cu) !== r + 1) continue
+    if (!byRow.has(r)) byRow.set(r, [])
+    byRow.get(r).push([index.get(e.pu), index.get(e.cu)])
+  }
+  let crossings = 0
+  for (const list of byRow.values()) {
+    for (let i = 0; i < list.length; i++) {
+      for (let j = i + 1; j < list.length; j++) {
+        const [a1, b1] = list[i], [a2, b2] = list[j]
+        if ((a1 - a2) * (b1 - b2) < 0) crossings++
+      }
+    }
+  }
+  return crossings
+}
+
+// Block centres when each row is packed tight and centred on 0
+function centres(rows, width, gapBetween) {
+  const x = packRows(rows, width, gapBetween)
+  const c = []
+  for (const row of rows) for (const u of row) c[u] = x[u] + width(u) / 2
+  return c
+}
+
+function packRows(rows, width, gapBetween) {
+  const x = []
+  for (const row of rows) {
+    let cursor = 0
+    row.forEach((u, i) => {
+      if (i > 0) cursor += gapBetween(row[i - 1], u)
+      x[u] = cursor
+      cursor += width(u)
+    })
+    for (const u of row) x[u] -= cursor / 2
+  }
+  return x
+}
+
+// Put the partner who has family in the tree on the side of that family.
+function orientPartners(u, units, edges, x, width, parentsU, childrenU, persons) {
+  const members = units[u].members
+  if (members.length < 2) return
+  const parentCentre = id => {
+    const ps = edges.filter(e => e.c === id).map(e => x[e.pu] + width(e.pu) / 2)
+    return ps.length ? ps.reduce((s, v) => s + v, 0) / ps.length : null
+  }
+  const first = parentCentre(members[0])
+  const last = parentCentre(members[members.length - 1])
+  const centre = x[u] + width(u) / 2
+  let flip = false
+  if (first !== null && last !== null) flip = first > last
+  else if (first !== null) flip = first > centre
+  else if (last !== null) flip = last < centre
+  else if (members.length === 2) {
+    flip = persons.get(members[0])?.gender === 'female' && persons.get(members[1])?.gender === 'male'
+  }
+  if (flip) members.reverse()
+}
+
+// Closest positions to the wanted ones that keep the row's order and gaps
+// (weighted least squares, by pool-adjacent-violators).
+function fitInOrder(row, desired, weight, width, gapBetween) {
+  const offset = []
+  let o = 0
+  row.forEach((u, i) => {
+    if (i > 0) o += width(row[i - 1]) + gapBetween(row[i - 1], u)
+    offset.push(o)
+  })
+  const blocks = []  // { sum, count, start, end }: count is the total weight
+  row.forEach((_, i) => {
+    blocks.push({ sum: (desired[i] - offset[i]) * weight[i], count: weight[i], start: i, end: i })
+    while (blocks.length > 1) {
+      const b = blocks[blocks.length - 1], a = blocks[blocks.length - 2]
+      if (a.sum / a.count <= b.sum / b.count) break
+      blocks.splice(-2, 2, { sum: a.sum + b.sum, count: a.count + b.count, start: a.start, end: b.end })
+    }
+  })
+  const placed = new Array(row.length)
+  for (const b of blocks) {
+    for (let i = b.start; i <= b.end; i++) placed[i] = b.sum / b.count + offset[i]
+  }
+  return placed
+}
+
+// Parent → children groups. A child hangs from the line between its two
+// parents when they are partners side by side, otherwise from each parent's
+// card. Adoptive, step and foster links are drawn apart, dashed, when the child
+// also has a birth parent shown.
+function buildFamilies(parentLinks, pos, units, unitOf) {
+  const byChild = new Map()
+  for (const r of parentLinks) {
+    if (!byChild.has(r.personB)) byChild.set(r.personB, [])
+    byChild.get(r.personB).push(r)
+  }
+  const adjacentPartners = (a, b) => {
+    const u = unitOf.get(a)
+    if (u !== unitOf.get(b)) return false
+    const m = units[u].members
+    return Math.abs(m.indexOf(a) - m.indexOf(b)) === 1
+  }
+  const families = new Map()
+  const add = (sourceKey, parents, child, dashed) => {
+    const key = `${sourceKey}#${dashed ? 'd' : 's'}`
+    if (!families.has(key)) families.set(key, { parents, children: [], dashed, coupleKey: parents.length === 2 ? pairKey(...parents) : null })
+    families.get(key).children.push(child)
+  }
+  for (const [child, links] of byChild) {
+    const birth = links.filter(isBirth)
+    const main = birth.length ? birth : links
+    const extra = birth.length ? links.filter(r => !isBirth(r)) : []
+    const mainDashed = !birth.length
+    const mp = main.map(r => r.personA)
+    if (mp.length === 2 && adjacentPartners(mp[0], mp[1])) {
+      add(pairKey(mp[0], mp[1]), mp.slice().sort(), child, mainDashed)
+    } else {
+      for (const p of mp) add(p, [p], child, mainDashed)
+    }
+    for (const r of extra) add(r.personA, [r.personA], child, true)
+  }
+
+  // Cards of each row, left to right, so lines that skip a row can find a gap
+  const rowCards = new Map()
+  for (const p of pos.values()) {
+    if (!rowCards.has(p.y)) rowCards.set(p.y, [])
+    rowCards.get(p.y).push(p.x)
+  }
+  for (const xs of rowCards.values()) xs.sort((a, b) => a - b)
+  const channel = (rowTop, want) => {
+    const xs = rowCards.get(rowTop) || []
+    if (!xs.length) return want
+    const options = [xs[0] - FAMILY_GAP / 2, xs[xs.length - 1] + ROW_CARD_W + FAMILY_GAP / 2]
+    for (let i = 1; i < xs.length; i++) {
+      if (xs[i] - (xs[i - 1] + ROW_CARD_W) > 4) options.push((xs[i - 1] + ROW_CARD_W + xs[i]) / 2)
+    }
+    return options.reduce((best, o) => Math.abs(o - want) < Math.abs(best - want) ? o : best)
+  }
+
+  const out = []
+  for (const f of families.values()) {
+    let sx, sy
+    if (f.parents.length === 2) {
+      const [a, b] = f.parents.map(id => pos.get(id))
+      const [l, r] = a.x <= b.x ? [a, b] : [b, a]
+      sx = (l.x + ROW_CARD_W + r.x) / 2
+      sy = l.y + ROW_CARD_H / 2
+    } else {
+      const p = pos.get(f.parents[0])
+      sx = p.x + ROW_CARD_W / 2
+      sy = p.y + ROW_CARD_H
+    }
+    const drops = f.children
+      .map(id => ({ id, x: pos.get(id).x + ROW_CARD_W / 2, y: pos.get(id).y }))
+      .filter(d => d.y > sy)
+      .sort((a, b) => a.x - b.x)
+    if (!drops.length) continue
+    const topRow = Math.min(...drops.map(d => d.y))
+
+    // Trunk: straight down, or, when the children are more than one row
+    // below, through the gaps between the cards of the rows in between.
+    const trunk = [[sx, sy]]
+    const parentRowTop = f.parents.length === 2 ? sy - ROW_CARD_H / 2 : sy - ROW_CARD_H
+    const want = drops.reduce((s, d) => s + d.x, 0) / drops.length
+    let tx = sx
+    for (let rowTop = parentRowTop + ROW_H; rowTop < topRow; rowTop += ROW_H) {
+      const jogY = rowTop - ROW_GAP + 12
+      const next = channel(rowTop, want)
+      trunk.push([tx, jogY], [next, jogY])
+      tx = next
+    }
+
+    out.push({
+      parents: f.parents, coupleKey: f.coupleKey, dashed: f.dashed,
+      sx, sy, trunk, tx, drops, rowTop: topRow,
+      minX: Math.min(tx, ...drops.map(d => d.x)),
+      maxX: Math.max(tx, ...drops.map(d => d.x)),
+      busY: topRow - BUS_OFFSET,
+    })
+  }
+  return out
+}
+
+// Families whose horizontal lines would overlap in the same gap get
+// different heights, so no two run along each other.
+function assignBusLanes(families) {
+  const byGap = new Map()
+  for (const f of families) {
+    if (!byGap.has(f.rowTop)) byGap.set(f.rowTop, [])
+    byGap.get(f.rowTop).push(f)
+  }
+  for (const list of byGap.values()) {
+    list.sort((a, b) => a.minX - b.minX || a.maxX - b.maxX)
+    const laneEnd = []
+    for (const f of list) {
+      let lane = laneEnd.findIndex(end => end < f.minX - 8)
+      if (lane < 0) lane = Math.min(laneEnd.length, MAX_LANES - 1)
+      laneEnd[lane] = Math.max(laneEnd[lane] ?? -Infinity, f.maxX)
+      f.lane = lane
+      f.busY = f.rowTop - BUS_OFFSET - lane * LANE_GAP
+    }
+  }
+}
+
+/**
+ * The selected person, their partners, all their ancestors and all their
+ * descendants. Used to fade everyone else.
+ */
+export function lineageOf(personId, relationships) {
+  const set = new Set([personId])
+  if (!personId) return set
+  const rels = Array.isArray(relationships) ? relationships : []
+  const up = new Map(), down = new Map()
+  for (const r of rels) {
+    if (r.type === 'partner') {
+      if (r.personA === personId) set.add(r.personB)
+      if (r.personB === personId) set.add(r.personA)
+    } else if (r.type === 'parent-child') {
+      if (!up.has(r.personB)) up.set(r.personB, [])
+      up.get(r.personB).push(r.personA)
+      if (!down.has(r.personA)) down.set(r.personA, [])
+      down.get(r.personA).push(r.personB)
+    }
+  }
+  for (const map of [up, down]) {
+    const stack = [personId]
+    const seen = new Set(stack)
+    while (stack.length) {
+      for (const next of map.get(stack.pop()) || []) {
+        if (seen.has(next)) continue
+        seen.add(next); set.add(next); stack.push(next)
+      }
+    }
+  }
+  return set
+}

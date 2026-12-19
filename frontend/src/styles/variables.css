@@ -35,6 +35,10 @@
   --timeline-ruler: #d1d5db;
   --timeline-text: #6b7280;
   --snap-guide: #f59e0b;
+  --stripe-male: #3b82f6;
+  --stripe-female: #ec4899;
+  --stripe-unknown: #9ca3af;
+  --card-deceased: #f1f1ee;
 
   /* Panel */
   --panel-bg: #ffffff;
@@ -87,6 +91,10 @@
   --silhouette-bg: #374151;
   --silhouette: #6b7280;
   --timeline-ruler: #374151;
+  --stripe-male: #60a5fa;
+  --stripe-female: #f472b6;
+  --stripe-unknown: #6b7280;
+  --card-deceased: #182030;
   --timeline-text: #6b7280;
   --snap-guide: #fbbf24;
 

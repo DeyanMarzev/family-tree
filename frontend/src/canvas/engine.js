@@ -1,7 +1,9 @@
 // Canvas Engine — render loop, pan/zoom, hit testing, interaction
 
-import { drawCard, CARD_W, CARD_H, setImageLoadCallback } from './cardRenderer.js'
+import { drawCard, drawCompactCard, CARD_W, CARD_H, setImageLoadCallback } from './cardRenderer.js'
 import { drawConnections, computeHiddenPersonIds } from './connectionRenderer.js'
+import { rowLayout, lineageOf, ROW_CARD_W, ROW_CARD_H } from './rowLayout.js'
+import { drawRowConnections } from './rowConnections.js'
 import { dateYear } from '@/utils/dates'
 
 const MIN_SCALE = 0.1
@@ -32,6 +34,46 @@ let lastEmittedScale = null
 const transform = { x: 0, y: 0, scale: 1 }
 
 export function markDirty() { dirty = true }
+
+// ---- Layout mode ----
+// 'rows': automatic generation rows with compact cards (positions are not
+// stored). 'free': the hand-placed layout, cards at their birth-year height.
+function isRows() { return uiStore?.layoutMode === 'rows' }
+function cardW() { return isRows() ? ROW_CARD_W : CARD_W }
+function cardH() { return isRows() ? ROW_CARD_H : CARD_H }
+
+// The row layout is worked out again only when the family or what is
+// collapsed changes, not on every pan or zoom.
+let rowCache = null
+// After folding or unfolding a couple, keep that couple where it was on
+// screen while the rows around it close up or open.
+let keepOnScreen = null   // { id, sx, sy }
+export function invalidateLayout() {
+  rowCache = null
+  markDirty()
+}
+
+function getRowLayout() {
+  if (rowCache) return rowCache
+  const userId = uiStore?.currentUserId || 'default'
+  const hidden = computeHiddenPersonIds(familyStore.relationships, layoutStore?.getCollapsedCouplesSet(userId) || new Set())
+  const collapsed = layoutStore?.getCollapsedSet(userId) || new Set()
+  const memo = new Map()
+  const shown = new Map()
+  for (const person of familyStore.persons.values()) {
+    if (hidden.has(person.id)) continue
+    if (isHiddenByPersonCollapse(person.id, collapsed, memo)) continue
+    shown.set(person.id, person)
+  }
+  rowCache = rowLayout(shown, familyStore.relationships)
+  const keep = keepOnScreen && rowCache.positions.get(keepOnScreen.id)
+  if (keep) {
+    transform.x = keepOnScreen.sx - keep.x * transform.scale
+    transform.y = keepOnScreen.sy - keep.y * transform.scale
+  }
+  keepOnScreen = null
+  return rowCache
+}
 
 // Interaction state
 let isPanning = false
@@ -112,6 +154,11 @@ export function refreshColors() {
     lassoFill: 'rgba(99,102,241,0.08)',
     lassoBorder: 'rgba(99,102,241,0.6)',
     snapGuide: g('--snap-guide') || '#f59e0b',
+    partnerLine: g('--partner-line') || '#9ca3af',
+    stripeMale: g('--stripe-male') || '#3b82f6',
+    stripeFemale: g('--stripe-female') || '#ec4899',
+    stripeUnknown: g('--stripe-unknown') || '#9ca3af',
+    cardDeceased: g('--card-deceased') || '#f3f4f6',
   }
 }
 
@@ -152,14 +199,21 @@ export function render() {
   ctx.fillStyle = colors.bg
   ctx.fillRect(0, 0, cssW, cssH)
 
+  // Positions first: a new row layout may move the view (keepOnScreen)
+  const positions = getEffectivePositions()
+  lastEffectivePositions = positions
+
   ctx.save()
   ctx.translate(transform.x, transform.y)
   ctx.scale(transform.scale, transform.scale)
-
-  const positions = getEffectivePositions()
-  lastEffectivePositions = positions
   const userId = uiStore?.currentUserId || 'default'
   const collapsedCouplesSet = layoutStore?.getCollapsedCouplesSet(userId) || new Set()
+
+  if (familyStore && isRows()) {
+    renderRows(positions, collapsedCouplesSet)
+    ctx.restore()
+    return
+  }
 
   if (familyStore) {
     hiddenPersonIds = computeHiddenPersonIds(familyStore.relationships, collapsedCouplesSet)
@@ -199,11 +253,34 @@ export function render() {
   if (uiStore?.showTimeline) drawTimelineRuler(ctx, cssW, cssH)
 }
 
+// Row layout: lines, then cards. With one person selected, their ancestors,
+// descendants and partners stay bright and everyone else fades.
+function renderRows(positions, collapsedCouplesSet) {
+  const layout = getRowLayout()
+  hiddenPersonIds = new Set()
+  const selected = uiStore?.selectedPersonIds
+  const lineage = selected?.size === 1 && positions.has(uiStore.selectedPersonId)
+    ? lineageOf(uiStore.selectedPersonId, familyStore.relationships)
+    : null
+  const result = drawRowConnections(ctx, layout, familyStore.relationships, colors, transform.scale, collapsedCouplesSet, lineage)
+  coupleToggleAreas = result.coupleToggleAreas
+  lastVisibleIds = new Set()
+  for (const [id, pos] of positions) {
+    const person = familyStore.persons.get(id)
+    if (!person) continue
+    lastVisibleIds.add(id)
+    const isSelected = uiStore?.selectedPersonId === id || selected?.has(id)
+    drawCompactCard(ctx, person, pos, colors, transform.scale, isSelected,
+      !!lineage && !lineage.has(id), ROW_CARD_W, ROW_CARD_H)
+  }
+}
+
 // ---- Position helpers ----
 
 function getEffectivePositions() {
   const positions = new Map()
   if (!familyStore || !layoutStore) return positions
+  if (isRows()) return getRowLayout().positions
   for (const person of familyStore.persons.values()) {
     const p = layoutStore.getPosition(person.id)
     if (p) positions.set(person.id, p)
@@ -490,8 +567,8 @@ export function hitTest(sx, sy) {
     if (isHiddenByPersonCollapse(person.id, collapsed)) continue
     const pos = lastEffectivePositions.get(person.id)
     if (!pos) continue
-    if (world.x >= pos.x && world.x <= pos.x + CARD_W &&
-        world.y >= pos.y && world.y <= pos.y + CARD_H) {
+    if (world.x >= pos.x && world.x <= pos.x + cardW() &&
+        world.y >= pos.y && world.y <= pos.y + cardH()) {
       return { type: 'card', personId: person.id }
     }
   }
@@ -504,12 +581,17 @@ export function panTo(personId) {
   if (!canvas || !layoutStore || !uiStore) return
   // Use the effective (timeline-adjusted) position so we pan to where the card
   // is actually drawn, not to the raw stored Y which differs in timeline mode.
-  const effective = lastEffectivePositions.get(personId) ?? getEffectivePositions().get(personId)
+  let effective = lastEffectivePositions.get(personId) ?? getEffectivePositions().get(personId)
+  // Someone just added may not be in the row layout yet
+  if (!effective && isRows()) {
+    rowCache = null
+    effective = getEffectivePositions().get(personId)
+  }
   if (!effective) return
   const cssW = canvas.clientWidth
   const cssH = canvas.clientHeight
-  transform.x = cssW / 2 - (effective.x + CARD_W / 2) * transform.scale
-  transform.y = cssH / 2 - (effective.y + CARD_H / 2) * transform.scale
+  transform.x = cssW / 2 - (effective.x + cardW() / 2) * transform.scale
+  transform.y = cssH / 2 - (effective.y + cardH() / 2) * transform.scale
   markDirty()
 }
 
@@ -534,7 +616,7 @@ export function fitAll() {
     const p = effectivePositions.get(person.id)
     if (!p) continue
     minX = Math.min(minX, p.x); minY = Math.min(minY, p.y)
-    maxX = Math.max(maxX, p.x + CARD_W); maxY = Math.max(maxY, p.y + CARD_H)
+    maxX = Math.max(maxX, p.x + cardW()); maxY = Math.max(maxY, p.y + cardH())
   }
   if (!isFinite(minX)) return
   const margin = 60
@@ -545,9 +627,10 @@ export function fitAll() {
     (cssH - margin * 2) / (maxY - minY),
     MAX_SCALE
   )
+  // Centre the tree in whichever direction it doesn't fill
   transform.scale = newScale
-  transform.x = margin - minX * newScale
-  transform.y = margin - minY * newScale
+  transform.x = (cssW - (maxX - minX) * newScale) / 2 - minX * newScale
+  transform.y = (cssH - (maxY - minY) * newScale) / 2 - minY * newScale
   emitZoomIfChanged()
   markDirty()
 }
@@ -617,6 +700,12 @@ function handleDown(sx, sy, shiftKey, isTouchHighlightOnly, altKey = false) {
 
   if (hit?.type === 'coupleToggle') {
     const userId = uiStore?.currentUserId || 'default'
+    const anchorId = hit.coupleKey.split('|')[0]
+    const anchor = lastEffectivePositions.get(anchorId)
+    if (isRows() && anchor) {
+      const s = worldToScreen(anchor.x, anchor.y)
+      keepOnScreen = { id: anchorId, sx: s.x, sy: s.y }
+    }
     layoutStore?.toggleCoupleCollapse(userId, hit.coupleKey)
     return
   }
@@ -624,7 +713,7 @@ function handleDown(sx, sy, shiftKey, isTouchHighlightOnly, altKey = false) {
   if (hit?.type === 'card') {
     const personId = hit.personId
     // Cards can only be moved in arrange mode, by admins.
-    const canDrag = !!uiStore?.arrangeMode && (authStore?.isAdmin ?? false)
+    const canDrag = !!uiStore?.arrangeMode && (authStore?.isAdmin ?? false) && !isRows()
     const selected = uiStore?.selectedPersonIds
     const inMultiSelection = (selected?.size ?? 0) > 1 && selected.has(personId)
 

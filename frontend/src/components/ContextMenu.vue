@@ -39,7 +39,7 @@
             {{ isCollapsed ? '▶' : '▼' }}
             {{ isCollapsed ? $t('contextMenu.expand') : $t('contextMenu.collapse') }}
           </button>
-          <template v-if="auth.isAdmin">
+          <template v-if="auth.isAdmin && ui.layoutMode === 'free'">
             <div class="ctx-divider"></div>
             <button class="ctx-item" @click="action('resetPosition')">
               ↺ {{ $t('contextMenu.resetPosition') }}

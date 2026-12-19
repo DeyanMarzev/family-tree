@@ -166,3 +166,125 @@ function truncate(ctx, text, maxWidth) {
 }
 
 export { imageCache }
+
+// ---- Compact card (row layout) ----
+//
+// A wide, short card: a colour stripe for gender, the photo or initials, the
+// name, and the years with the birthplace. Zoomed out it shows only the name,
+// and further out only the coloured block, so the overview stays readable.
+
+const AVATAR_R = 21
+const STRIPE_W = 5
+export const LOD_NAME_ONLY = 0.6   // below this zoom: name only
+export const LOD_BLOCK = 0.16      // below this zoom: no text
+
+export function displayName(person) {
+  return [person.firstName, person.thirdName].filter(Boolean).join(' ') ||
+    person.displayName || 'Unknown'
+}
+
+function shortName(person) {
+  if (person.firstName && person.thirdName) return `${person.firstName} ${person.thirdName[0]}.`
+  return displayName(person)
+}
+
+export function initials(person) {
+  const letters = [person.firstName, person.thirdName]
+    .filter(Boolean)
+    .map(s => s.trim()[0])
+    .filter(Boolean)
+  if (letters.length) return letters.join('').toUpperCase()
+  return (person.displayName || '?').trim()[0]?.toUpperCase() || '?'
+}
+
+export function drawCompactCard(ctx, person, pos, colors, scale, isSelected, faded, w, h) {
+  const { x, y } = pos
+  const stripe = person.gender === 'male' ? colors.stripeMale
+    : person.gender === 'female' ? colors.stripeFemale : colors.stripeUnknown
+  const tint = person.gender === 'male' ? colors.cardMale
+    : person.gender === 'female' ? colors.cardFemale : colors.silhouetteBg
+
+  ctx.save()
+  if (faded) ctx.globalAlpha = 0.25
+
+  if (isSelected) {
+    ctx.shadowColor = colors.accent
+    ctx.shadowBlur = 14 / scale
+  }
+  roundedRect(ctx, x, y, w, h, 8)
+  ctx.fillStyle = person.deceased ? colors.cardDeceased : colors.cardDefault
+  ctx.fill()
+  ctx.shadowBlur = 0
+  ctx.strokeStyle = isSelected ? colors.accent : colors.cardBorder
+  ctx.lineWidth = (isSelected ? 2 : 1) / scale
+  ctx.stroke()
+
+  // Gender stripe down the left edge
+  ctx.save()
+  roundedRect(ctx, x, y, w, h, 8)
+  ctx.clip()
+  ctx.fillStyle = stripe
+  ctx.fillRect(x, y, STRIPE_W, h)
+  ctx.restore()
+
+  if (scale < LOD_BLOCK) { ctx.restore(); return }
+
+  ctx.textBaseline = 'middle'
+  ctx.fillStyle = colors.cardText
+
+  if (scale < LOD_NAME_ONLY) {
+    // Name only, sized to stay readable on screen
+    const size = Math.min(13 / scale, h * 0.5)
+    ctx.font = `600 ${size}px sans-serif`
+    ctx.textAlign = 'center'
+    const room = w - STRIPE_W - 12
+    let name = displayName(person)
+    if (ctx.measureText(name).width > room) name = shortName(person)
+    ctx.fillText(truncate(ctx, name, room), x + STRIPE_W + (w - STRIPE_W) / 2, y + h / 2)
+    ctx.restore()
+    return
+  }
+
+  // Photo, or initials on a tinted circle
+  const ax = x + STRIPE_W + 10 + AVATAR_R
+  const ay = y + h / 2
+  ctx.save()
+  ctx.beginPath()
+  ctx.arc(ax, ay, AVATAR_R, 0, Math.PI * 2)
+  ctx.clip()
+  const img = person.photoUrl ? loadImage(person.photoUrl) : null
+  if (img && img.complete && img.naturalWidth > 0) {
+    const d = AVATAR_R * 2
+    const s = Math.max(d / img.naturalWidth, d / img.naturalHeight)
+    const sw = d / s, sh = d / s
+    ctx.drawImage(img, (img.naturalWidth - sw) / 2, (img.naturalHeight - sh) / 2, sw, sh,
+      ax - AVATAR_R, ay - AVATAR_R, d, d)
+  } else {
+    ctx.fillStyle = tint
+    ctx.fillRect(ax - AVATAR_R, ay - AVATAR_R, AVATAR_R * 2, AVATAR_R * 2)
+    ctx.fillStyle = stripe
+    ctx.font = '600 14px sans-serif'
+    ctx.textAlign = 'center'
+    ctx.fillText(initials(person), ax, ay + 1)
+  }
+  ctx.restore()
+
+  // Name and details
+  const tx = ax + AVATAR_R + 10
+  const room = x + w - 8 - tx
+  ctx.textAlign = 'left'
+  ctx.fillStyle = colors.cardText
+  ctx.font = '600 13px sans-serif'
+  ctx.fillText(truncate(ctx, displayName(person), room), tx, y + h / 2 - 9)
+
+  const born = shortYear(person.dob)
+  const died = person.deceased ? (shortYear(person.dod) || '†') : ''
+  const years = died ? `${born || '?'} – ${died}` : (born ? `* ${born}` : '')
+  const details = [years, person.placeOfBirth].filter(Boolean).join(' · ')
+  if (details) {
+    ctx.font = '11px sans-serif'
+    ctx.fillStyle = colors.cardSubtext
+    ctx.fillText(truncate(ctx, details, room), tx, y + h / 2 + 10)
+  }
+  ctx.restore()
+}

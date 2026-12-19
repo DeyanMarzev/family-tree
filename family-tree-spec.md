@@ -99,7 +99,7 @@ Uploaded photos (max 10 MB) are re-encoded as JPEG with a 150×150 thumbnail, st
 
 ### 2.7 Card positions
 
-Everyone sees the **same arrangement**. Positions are stored in `user_layouts` under the first admin's account; if that admin is deleted or demoted, they move to the next admin. Collapsed branches are per user. In the website only admins move cards (🔒 toggle); the server also accepts positions from editors.
+These are the hand-placed positions used by the **Free** layout (3.1); the **Rows** layout works its positions out and stores none. Everyone sees the **same arrangement**. Positions are stored in `user_layouts` under the first admin's account; if that admin is deleted or demoted, they move to the next admin. Collapsed branches are per user. In the website only admins move cards (🔒 toggle); the server also accepts positions from editors.
 
 ### 2.8 Export file
 
@@ -121,6 +121,17 @@ Import (admins) checks the whole file first (dates, types, birth-parent limit, l
 ## 3. The website
 
 ### 3.1 The tree (canvas)
+
+The toolbar switches between two layouts (remembered per browser, **Rows** by default):
+
+- **Rows** (`canvas/rowLayout.js`, `rowConnections.js`): worked out automatically every time, nothing stored.
+  - One row per generation. A person's row comes from their relatives (a child one row below their parents, partners in the same row), so a side of the family with more recorded ancestors doesn't push the other out of line.
+  - Couples (and anyone with several partners, who stands between them) stay together. Children are centred under their parents, siblings in birth order. Rows are ordered to keep lines from crossing, and the partner whose parents are in the tree sits on their side.
+  - Lines: a trunk from the couple, a bar just above the children's row, a short drop to each child. Bars in the same gap are put at different heights so none run along each other; a line that has to skip a row goes through the gaps between cards. Former partners (status "Separated / divorced") have a dashed grey line.
+  - Compact cards: a gender stripe, photo or initials, name, years and birthplace. Below 60% zoom only the name (large), below 16% just the coloured block. Deceased people have a slightly grey card.
+  - Selecting one person keeps them, their partners, ancestors and descendants bright (lines to them in the accent colour) and fades the rest.
+  - Collapsing a couple closes up the rows and keeps that couple where it was on screen. Cards can't be dragged.
+- **Free**: the earlier layout, described in the rest of this section.
 
 - Cards: round photo, name, years (`~1952` about, `<1952` before, `>1952` after). Colour by gender; dimmed if deceased.
 - Partners side by side with a line; children hang from the middle of the couple. Adoptive, step and foster links are dashed.
@@ -194,7 +205,8 @@ In `backend/.env` (see `backend/.env.example`): `SECRET_KEY`, `DB_PATH`, `PHOTO_
 frontend/
   src/
     canvas/       engine.js (drawing, pan/zoom, dragging, timeline), cardRenderer.js,
-                  connectionRenderer.js (lines, collapse), layout.js (auto-arrange)
+                  rowLayout.js + rowConnections.js (Rows layout and its lines),
+                  connectionRenderer.js (Free layout lines, collapse), layout.js (auto-arrange)
     components/   toolbar, detail panel and its parts, dialogs, conflict bar, login
     stores/       family.js (people, links, events; loading and saving),
                   changes.js (admin draft, live updates, conflicts),

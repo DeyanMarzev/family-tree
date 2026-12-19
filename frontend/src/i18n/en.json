@@ -42,7 +42,10 @@
     "saveHint": "Save all your changes to the server. Until then only you can see them.",
     "discard": "Discard",
     "discardHint": "Throw away all unsaved changes",
-    "timelineHint": "Show birth-year lines across the tree"
+    "timelineHint": "Show birth-year lines across the tree",
+    "layoutRows": "Rows",
+    "layoutFree": "Free",
+    "layoutHint": "Switch between the automatic layout (one row per generation) and the cards where they were placed by hand"
   },
   "admin": {
     "title": "User Management",
