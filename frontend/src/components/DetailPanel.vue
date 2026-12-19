@@ -37,13 +37,13 @@
           />
           <DetailField
             :label="$t('panel.middleName')"
-            v-model="draft.middleName"
+            v-model="draft.secondName"
             :can-edit="auth.canEdit"
             @update:modelValue="dirty = true"
           />
           <DetailField
             :label="$t('panel.lastName')"
-            v-model="draft.lastName"
+            v-model="draft.thirdName"
             :can-edit="auth.canEdit"
             @update:modelValue="dirty = true"
           />
@@ -135,7 +135,7 @@
           <div class="panel-section-title">{{ $t('panel.placeOfResidence') }}</div>
           <DetailField
             :label="$t('panel.placeOfResidence')"
-            v-model="draft.placeOfResidence"
+            v-model="draft.currentResidence"
             :can-edit="auth.canEdit"
             @update:modelValue="dirty = true"
           />
@@ -319,6 +319,7 @@ import AuditHistory from './AuditHistory.vue'
 import { photoSrc } from '@/services/photoAccess'
 import { parseCoordinates, formatCoordinates, mapUrl } from '@/utils/coordinates'
 import { renderMarkdown } from '@/utils/markdown'
+import { apiFieldLabel, apiValueLabel } from '@/utils/fieldLabels'
 import { useChangesStore } from '@/stores/changes'
 
 const emit = defineEmits(['navigate'])
@@ -336,7 +337,7 @@ const person = computed(() => {
 const displayName = computed(() => {
   if (!person.value) return ''
   return person.value.displayName ||
-    [person.value.firstName, person.value.middleName, person.value.lastName].filter(Boolean).join(' ') ||
+    [person.value.firstName, person.value.secondName, person.value.thirdName].filter(Boolean).join(' ') ||
     'Unknown'
 })
 
@@ -376,8 +377,8 @@ const panelConflict = ref('')
 
 // Panel fields that can be edited, and how to compare them
 const EDIT_KEYS = [
-  'firstName', 'middleName', 'lastName', 'displayName', 'gender', 'dob', 'dod',
-  'deceased', 'placeOfBirth', 'placeOfResidence', 'notes',
+  'firstName', 'secondName', 'thirdName', 'displayName', 'gender', 'dob', 'dod',
+  'deceased', 'placeOfBirth', 'currentResidence', 'notes',
   'placeOfDeath', 'birthSource', 'deathSource',
 ]
 const sameValue = (a, b) => (a ?? '') === (b ?? '') || (a === false && !b) || (b === false && !a)
@@ -392,18 +393,18 @@ function rebaseDraft(fresh) {
     const mine = draft.value[key]
     if (sameValue(fresh[key], old[key])) continue
     if (sameValue(mine, old[key])) draft.value[key] = fresh[key]
-    else if (!sameValue(mine, fresh[key])) clashes.push({ label: t(`panel.${key === 'deceased' ? 'deceased' : key}`), value: fresh[key] })
+    else if (!sameValue(mine, fresh[key])) clashes.push({ label: apiFieldLabel(t, key), value: apiValueLabel(t, key, fresh[key]) })
   }
   const wasText = formatCoordinates(old.coordinates)
   const nowText = formatCoordinates(fresh.coordinates)
   if (wasText !== nowText) {
     if (coordsText.value === wasText) coordsText.value = nowText
-    else if (coordsText.value !== nowText) clashes.push({ label: t('panel.coordinates'), value: nowText })
+    else if (coordsText.value !== nowText) clashes.push({ label: t('panel.coordinates'), value: nowText || '—' })
   }
   baseline.value = fresh
   if (clashes.length) {
     panelConflict.value = t('conflicts.panel', {
-      values: clashes.map(c => `${c.label}: ${c.value === true ? t('audit.yes') : c.value === false ? t('audit.no') : (c.value || '—')}`).join('; '),
+      values: clashes.map(c => `${c.label}: ${c.value}`).join('; '),
     })
   }
 }

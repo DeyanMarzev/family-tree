@@ -42,7 +42,7 @@ import { shortYear } from '@/utils/dates'
 
 const emit = defineEmits(['navigate'])
 
-const { query, results, hasMore, setQuery, clearQuery } = useSearch()
+const { results, hasMore, setQuery } = useSearch()
 const ui = useUiStore()
 
 const queryDisplay = ref('')
@@ -84,7 +84,7 @@ function selectHighlighted() {
 }
 
 function getDisplayName(person) {
-  return person.displayName || [person.firstName, person.middleName, person.lastName].filter(Boolean).join(' ') || 'Unknown'
+  return person.displayName || [person.firstName, person.secondName, person.thirdName].filter(Boolean).join(' ') || 'Unknown'
 }
 
 function getYears(person) {

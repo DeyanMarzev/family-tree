@@ -108,7 +108,7 @@ export function drawCard(ctx, person, pos, colors, scale, isSelected) {
   ctx.stroke()
 
   // --- Name ---
-  const displayName = [person.firstName, person.lastName].filter(Boolean).join(' ') ||
+  const displayName = [person.firstName, person.thirdName].filter(Boolean).join(' ') ||
     person.displayName || 'Unknown'
 
   ctx.textAlign = 'center'

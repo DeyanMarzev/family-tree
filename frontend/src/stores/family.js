@@ -7,8 +7,9 @@ import { useChangesStore, newId } from '@/stores/changes'
 import { compareDates } from '@/utils/dates'
 
 // ---- Field mapping --------------------------------------------------------
-// Frontend uses: firstName, middleName, lastName, displayName, placeOfResidence
-// Backend uses:  firstName, secondName, thirdName,             currentResidence
+// The store uses the API's field names. The *FromApi/*ToApi functions below
+// only tidy values: "" in the store for empty text (null in the API), a
+// { lat, lng } object for coordinatesLat/coordinatesLng, absolute photo URLs.
 
 // The backend returns relative URLs like /api/photos/... which need to be
 // resolved against the API server origin (not the Vite dev server origin).
@@ -51,14 +52,14 @@ function personFromApi(p) {
   return {
     id: p.id,
     firstName: p.firstName || '',
-    middleName: p.secondName || '',
-    lastName: p.thirdName || '',
+    secondName: p.secondName || '',
+    thirdName: p.thirdName || '',
     displayName: p.displayName || '',
     gender: p.gender || 'unknown',
     dob: p.dob || null,
     dod: p.dod || null,
     placeOfBirth: p.placeOfBirth || '',
-    placeOfResidence: p.currentResidence || '',
+    currentResidence: p.currentResidence || '',
     coordinates: p.coordinates || null,
     deceased: p.deceased || false,
     placeOfDeath: p.placeOfDeath || '',
@@ -87,12 +88,12 @@ function personFromApi(p) {
 export function personToApi(p) {
   return {
     firstName: p.firstName || '',
-    secondName: p.middleName || null,
-    thirdName: p.lastName || null,
+    secondName: p.secondName || null,
+    thirdName: p.thirdName || null,
     dob: p.dob || null,
     dod: p.dod || null,
     placeOfBirth: p.placeOfBirth || null,
-    currentResidence: p.placeOfResidence || null,
+    currentResidence: p.currentResidence || null,
     coordinatesLat: p.coordinates?.lat ?? null,
     coordinatesLng: p.coordinates?.lng ?? null,
     // photoUrl is not sent: the profile photo is only set through the upload
@@ -124,8 +125,8 @@ function apiPersonFromPayload(id, payload, extra = {}) {
 // The frontend fields a personToApi() payload controls (everything except
 // photos, history and audit info).
 const EDITABLE_FIELDS = [
-  'firstName', 'middleName', 'lastName', 'displayName', 'gender', 'dob', 'dod',
-  'placeOfBirth', 'placeOfResidence', 'coordinates', 'deceased', 'notes',
+  'firstName', 'secondName', 'thirdName', 'displayName', 'gender', 'dob', 'dod',
+  'placeOfBirth', 'currentResidence', 'coordinates', 'deceased', 'notes',
   'placeOfDeath', 'birthSource', 'deathSource',
 ]
 
@@ -133,8 +134,8 @@ const EDITABLE_FIELDS = [
 export function relToApi(r) {
   const fields = {
     status: r.status || null,
-    marriageDate: r.startDate || null,
-    divorceDate: r.endDate || null,
+    marriageDate: r.marriageDate || null,
+    divorceDate: r.divorceDate || null,
     marriagePlace: r.marriagePlace || null,
     source: r.source || null,
   }
@@ -168,8 +169,8 @@ function relFromApi(r) {
     personA: r.personA,
     personB: r.personB,
     status: r.status || null,
-    startDate: r.marriageDate || null,
-    endDate: r.divorceDate || null,
+    marriageDate: r.marriageDate || null,
+    divorceDate: r.divorceDate || null,
     marriagePlace: r.marriagePlace || '',
     source: r.source || '',
     parentType: r.type === 'parent-child' ? (r.parentType || 'birth') : null,
@@ -279,8 +280,8 @@ export const useFamilyStore = defineStore('family', () => {
     if (idx === -1) return null
     const rel = { ...relationships.value[idx] }
     if ('status' in fields) rel.status = fields.status || null
-    if ('marriageDate' in fields) rel.startDate = fields.marriageDate || null
-    if ('divorceDate' in fields) rel.endDate = fields.divorceDate || null
+    if ('marriageDate' in fields) rel.marriageDate = fields.marriageDate || null
+    if ('divorceDate' in fields) rel.divorceDate = fields.divorceDate || null
     if ('marriagePlace' in fields) rel.marriagePlace = fields.marriagePlace || ''
     if ('source' in fields) rel.source = fields.source || ''
     if ('parentType' in fields && rel.type === 'parent-child') rel.parentType = fields.parentType || 'birth'
@@ -492,8 +493,8 @@ export const useFamilyStore = defineStore('family', () => {
       personA: relData.personA,
       personB: relData.personB,
       status: relData.status || null,
-      marriageDate: relData.startDate || null,
-      divorceDate: relData.endDate || null,
+      marriageDate: relData.marriageDate || null,
+      divorceDate: relData.divorceDate || null,
       marriagePlace: relData.marriagePlace || null,
       source: relData.source || null,
     }
@@ -516,7 +517,7 @@ export const useFamilyStore = defineStore('family', () => {
     return rel
   }
 
-  // Partner status and dates. changes: { status?, startDate?, endDate? };
+  // Partner status and dates. changes: { status?, marriageDate?, divorceDate? };
   // baseline: the link as it was when the edit started (see updatePerson).
   async function updateRelationship(id, changes, baseline = null) {
     const existing = relationships.value.find(r => r.id === id)
@@ -700,9 +701,8 @@ export const useFamilyStore = defineStore('family', () => {
   const isEmpty = computed(() => persons.value.size === 0)
 
   // loadFromExport is used by the import flow — still works locally.
-  // Exported objects are in the backend (API) shape (secondName/thirdName/...),
-  // so they MUST go through personFromApi/relFromApi for the rest of the app to
-  // read them with the frontend keys (middleName/lastName/...).
+  // Exported objects are in the API shape, so they go through personFromApi /
+  // relFromApi like everything loaded from the server (empty values, photos).
   function loadFromExport(data) {
     persons.value = new Map(
       (data.persons || []).map(p => {

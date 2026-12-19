@@ -64,7 +64,7 @@ function close() {
 }
 
 function getDisplayName(person) {
-  return person.displayName || [person.firstName, person.middleName, person.lastName].filter(Boolean).join(' ') || 'Unknown'
+  return person.displayName || [person.firstName, person.secondName, person.thirdName].filter(Boolean).join(' ') || 'Unknown'
 }
 
 function getYears(person) {

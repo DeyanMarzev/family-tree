@@ -1,4 +1,5 @@
 // Readable labels and values for API field names (conflict messages).
+// The stores use these same names, so this is the one list of field labels.
 
 const PERSON_FIELDS = {
   firstName: 'panel.firstName',

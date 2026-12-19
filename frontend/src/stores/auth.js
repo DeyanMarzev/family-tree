@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed } from 'vue'
 import { api, setTokens, clearTokens, endSession, getAccessToken } from '@/services/api'
 import { photoToken, setPhotoToken } from '@/services/photoAccess'
 import { i18n } from '@/i18n'

@@ -79,14 +79,12 @@ import { computed, ref, onMounted, onUnmounted } from 'vue'
 import { useUiStore } from '@/stores/ui'
 import { useAuthStore } from '@/stores/auth'
 import { useLayoutStore } from '@/stores/layout'
-import { useFamilyStore } from '@/stores/family'
 
 const emit = defineEmits(['action'])
 
 const ui = useUiStore()
 const auth = useAuthStore()
 const layout = useLayoutStore()
-const family = useFamilyStore()
 const menuRef = ref(null)
 
 const personId = computed(() => ui.contextMenu.personId)

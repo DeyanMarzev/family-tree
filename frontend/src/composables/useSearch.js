@@ -20,7 +20,7 @@ export function useSearch() {
     const matches = []
     let hasMore = false
     for (const person of family.persons.values()) {
-      const fullName = [person.firstName, person.middleName, person.lastName, person.displayName]
+      const fullName = [person.firstName, person.secondName, person.thirdName, person.displayName]
         .filter(Boolean)
         .join(' ')
         .toLowerCase()

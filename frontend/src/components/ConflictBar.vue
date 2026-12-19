@@ -31,7 +31,7 @@ const family = useFamilyStore()
 function personName(id) {
   const p = family.persons.get(id)
   if (!p) return t('conflicts.unknownPerson')
-  return p.displayName || [p.firstName, p.lastName].filter(Boolean).join(' ') || t('conflicts.unknownPerson')
+  return p.displayName || [p.firstName, p.thirdName].filter(Boolean).join(' ') || t('conflicts.unknownPerson')
 }
 
 function subject(c) {

@@ -23,7 +23,7 @@ const person = computed(() => family.persons.get(props.personId))
 const displayName = computed(() => {
   if (!person.value) return props.personId
   return person.value.displayName ||
-    [person.value.firstName, person.value.middleName, person.value.lastName].filter(Boolean).join(' ') ||
+    [person.value.firstName, person.value.secondName, person.value.thirdName].filter(Boolean).join(' ') ||
     'Unknown'
 })
 

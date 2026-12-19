@@ -102,6 +102,15 @@ cd /mnt/c/Users/DM/source/repos/FamilyTree/backend
 
 The tests use their own in-memory database and don't touch `local-data/`.
 
+## Running the website checks (PowerShell, in `frontend`)
+
+```powershell
+npm test          # website tests (a stand-in server, no backend needed)
+npm run lint      # likely mistakes: unused or undefined names, Vue template errors
+```
+
+`npm run test:watch` reruns the tests as you edit. Run both before pushing: every push to `main` goes live on tree.deyan.uk.
+
 ---
 
 ## What to check

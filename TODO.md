@@ -19,5 +19,5 @@ sudo rm /home/familytree/.cloudflared/config.yml           # unused: the tunnel 
 
 ## Later
 
-- [ ] Code health (review section 6): frontend tests and a linter, and one set of field names in the server and the website
+- [x] Code health (review section 6): website tests and a linter, one set of field names, the spec rewritten (19 Dec 2026)
 - [ ] Your own ideas for the tree

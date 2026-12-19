@@ -10,4 +10,9 @@ export default defineConfig({
       '@': fileURLToPath(new URL('./src', import.meta.url)),
     },
   },
+  // npm test: unit tests in tests/, run in a simulated browser (happy-dom)
+  test: {
+    environment: 'happy-dom',
+    include: ['tests/**/*.test.js'],
+  },
 })

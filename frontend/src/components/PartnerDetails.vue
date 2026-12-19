@@ -22,7 +22,7 @@
       </label>
       <div class="partner-field">
         <span>{{ $t('partner.marriageDate') }}</span>
-        <DateInput v-model="form.startDate" @invalid="v => (invalid.start = v)" />
+        <DateInput v-model="form.marriageDate" @invalid="v => (invalid.start = v)" />
       </div>
       <label>
         {{ $t('partner.marriagePlace') }}
@@ -30,7 +30,7 @@
       </label>
       <div class="partner-field">
         <span>{{ $t('partner.endDate') }}</span>
-        <DateInput v-model="form.endDate" @invalid="v => (invalid.end = v)" />
+        <DateInput v-model="form.divorceDate" @invalid="v => (invalid.end = v)" />
       </div>
       <label>
         {{ $t('sources.source') }}
@@ -70,7 +70,7 @@ const family = useFamilyStore()
 const editing = ref(false)
 const busy = ref(false)
 const error = ref('')
-const form = ref({ status: '', startDate: '', endDate: '', marriagePlace: '', source: '' })
+const form = ref({ status: '', marriageDate: '', divorceDate: '', marriagePlace: '', source: '' })
 const invalid = ref({ start: false, end: false })
 // The link as it was when the form opened (see family.updateRelationship)
 let baseline = null
@@ -84,11 +84,11 @@ const summary = computed(() => {
   const parts = []
   if (props.rel.status && STATUS_KEYS[props.rel.status]) parts.push(t(STATUS_KEYS[props.rel.status]))
   const married = [
-    props.rel.startDate && formatDate(props.rel.startDate, t, locale.value),
+    props.rel.marriageDate && formatDate(props.rel.marriageDate, t, locale.value),
     props.rel.marriagePlace,
   ].filter(Boolean).join(', ')
   if (married) parts.push(t('partner.marriedOn', { date: married }))
-  if (props.rel.endDate) parts.push(t('partner.endedOn', { date: formatDate(props.rel.endDate, t, locale.value) }))
+  if (props.rel.divorceDate) parts.push(t('partner.endedOn', { date: formatDate(props.rel.divorceDate, t, locale.value) }))
   if (props.rel.source) parts.push(t('sources.shortLabel', { source: props.rel.source }))
   return parts.join(' · ')
 })
@@ -97,8 +97,8 @@ function startEdit() {
   baseline = { ...props.rel }
   form.value = {
     status: props.rel.status || '',
-    startDate: props.rel.startDate || '',
-    endDate: props.rel.endDate || '',
+    marriageDate: props.rel.marriageDate || '',
+    divorceDate: props.rel.divorceDate || '',
     marriagePlace: props.rel.marriagePlace || '',
     source: props.rel.source || '',
   }
@@ -109,7 +109,7 @@ function startEdit() {
 
 async function apply() {
   error.value = ''
-  if (endsBeforeStart(form.value.startDate, form.value.endDate)) {
+  if (endsBeforeStart(form.value.marriageDate, form.value.divorceDate)) {
     error.value = t('partner.endBeforeStart')
     return
   }

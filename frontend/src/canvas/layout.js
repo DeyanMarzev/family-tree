@@ -1,6 +1,6 @@
 // Auto-arrange — couple-aware generational layout
 
-import { CARD_W, CARD_H } from './cardRenderer.js'
+import { CARD_W } from './cardRenderer.js'
 
 const COUPLE_GAP = 60    // horizontal gap between two partner cards
 const H_UNIT_GAP = 50    // horizontal gap between family units

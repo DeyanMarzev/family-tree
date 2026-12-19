@@ -30,6 +30,8 @@ function inline(text) {
   text = text.replace(/\*\*(\S(?:.*?\S)?)\*\*/g, '<strong>$1</strong>')
   text = text.replace(/(^|[^*\w])\*(\S(?:.*?\S)?)\*(?![*\w])/g, '$1<em>$2</em>')
 
+  // \u0000 marks placeholders for already-built HTML (see hold() above)
+  // eslint-disable-next-line no-control-regex
   return text.replace(/\u0000(\d+)\u0000/g, (_, i) => held[Number(i)])
 }
 
