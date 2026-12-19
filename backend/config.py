@@ -33,8 +33,8 @@ class Settings(BaseSettings):
     BACKUP_DIR: str = ""
     PRE_IMPORT_BACKUPS_KEEP: int = 10
 
-    # Nightly backups (scripts/backup_job.py, run by family-tree-backup.timer).
-    # Empty SCHEDULED_BACKUP_DIR = nightly backups are off.
+    # Weekly backups (scripts/backup_job.py, run by family-tree-backup.timer).
+    # Empty SCHEDULED_BACKUP_DIR = scheduled backups are off.
     SCHEDULED_BACKUP_DIR: str = ""
     # If set, this must be a mounted drive (e.g. /mnt/ssd), otherwise the job
     # fails instead of quietly filling the SD card under an empty mount point.

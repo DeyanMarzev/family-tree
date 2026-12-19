@@ -1,7 +1,7 @@
 """
-Nightly backup of the family tree (database + photos) to SCHEDULED_BACKUP_DIR.
+Scheduled (weekly) backup of the family tree (database + photos) to SCHEDULED_BACKUP_DIR.
 
-Run by family-tree-backup.timer at 03:30. To run one now on the Pi:
+Run by family-tree-backup.timer on Sundays at 03:30. To run one now on the Pi:
     sudo systemctl start family-tree-backup
     journalctl -u family-tree-backup -n 20
 
@@ -9,7 +9,7 @@ Or directly (from the backend/ directory, as the familytree user):
     venv/bin/python scripts/backup_job.py
 
 Exit code 0 = backup made (and copied off the Pi, if configured); 1 = a step
-failed, named in the log. Settings: see the "Nightly backups" part of .env.example.
+failed, named in the log. Settings: see the "Weekly backups" part of .env.example.
 """
 from __future__ import annotations
 

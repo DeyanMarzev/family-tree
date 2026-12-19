@@ -1,5 +1,5 @@
 """
-Nightly backup job (run by scripts/backup_job.py from family-tree-backup.timer).
+Scheduled backup job (run by scripts/backup_job.py from family-tree-backup.timer).
 
 1. Checks the backup drive is really mounted (SCHEDULED_BACKUP_REQUIRE_MOUNT).
 2. Writes the same zip as the "Download full backup" button to

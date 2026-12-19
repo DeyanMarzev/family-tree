@@ -2,7 +2,7 @@
 
 > **Already running on the Pi?** To update it, see [UPDATE-LIVE-SITE.md](../UPDATE-LIVE-SITE.md) (moving to git, one time) and its "Updating later" section. This guide is for setting up from scratch.
 >
-> How it's laid out on the Pi: code in `/home/familytree/FamilyTree` (a git clone), data in `/data/family-tree`, nightly backups in `/mnt/ssd/family-tree/backups`, served at `https://api.deyan.uk` through the system `cloudflared` tunnel (`/etc/cloudflared/config.yml`). The website is on Cloudflare Pages, built from GitHub.
+> How it's laid out on the Pi: code in `/home/familytree/FamilyTree` (a git clone), data in `/data/family-tree`, weekly backups in `/mnt/ssd/family-tree/backups`, served at `https://api.deyan.uk` through the system `cloudflared` tunnel (`/etc/cloudflared/config.yml`). The website is on Cloudflare Pages, built from GitHub.
 
 ## Step 1 — Find the Pi's IP and connect
 
@@ -316,14 +316,15 @@ The same script works on your PC to load a copy of the live tree for local testi
 
 ---
 
-## Nightly backups to the SSD
+## Weekly backups to the SSD
 
-Every night at 03:30 (half an hour after the dashboard's backup) a systemd timer saves the same zip as **Download full backup** to the SSD:
+Every Sunday at 03:30 (half an hour after the dashboard's backup) a systemd timer saves the same zip as **Download full backup** to the SSD:
 
 - `/mnt/ssd/family-tree/backups/family-tree-YYYY-MM-DD.zip`
-- the last **7 nights** plus one zip for each of the last **8 weeks** are kept; older ones are deleted
+- the zips of the last **8 weeks** are kept; older ones are deleted (each is roughly the size of the database plus photos)
 - if `/mnt/ssd` isn't mounted, the backup **fails and writes nothing**: the SSD is mounted with `nofail`, so without it `/mnt/ssd` is just an empty folder on the SD card
-- if the Pi was off at 03:30, the missed backup runs soon after it starts
+- if the Pi was off at that time, the missed backup runs soon after it starts
+- to change the day or time, edit `OnCalendar=` in `family-tree-backup.timer` (e.g. `*-*-* 03:30:00` for every night), copy it to `/etc/systemd/system/` again and run `sudo systemctl daemon-reload`
 
 ### Set it up (once)
 
@@ -370,7 +371,7 @@ Then add `BACKUP_RCLONE_REMOTE=gdrive:family-tree-backups` to `.env` and run a b
 
 ### Optional: be told when a backup fails
 
-Create a check on healthchecks.io (period 1 day, grace 2 hours), and add its ping URL as `BACKUP_HEALTHCHECK_URL=https://hc-ping.com/…` in `.env`. Each backup pings it; a failure pings `…/fail` with the reason, and a night with no backup at all also alerts you.
+Create a check on healthchecks.io (period 7 days, grace 2 hours), and add its ping URL as `BACKUP_HEALTHCHECK_URL=https://hc-ping.com/…` in `.env`. Each backup pings it; a failure pings `…/fail` with the reason, and a week with no backup at all also alerts you.
 
 ---
 

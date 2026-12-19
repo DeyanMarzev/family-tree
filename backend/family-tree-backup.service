@@ -1,5 +1,5 @@
 [Unit]
-Description=Family Tree nightly backup (database + photos)
+Description=Family Tree weekly backup (database + photos)
 # Paths must match family-tree.service
 After=network-online.target
 Wants=network-online.target

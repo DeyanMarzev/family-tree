@@ -1,10 +1,10 @@
 [Unit]
-Description=Run the Family Tree backup every night at 03:30
+Description=Run the Family Tree backup every Sunday at 03:30
 
 [Timer]
 # Pi local time (Europe/London). The dashboard's backup runs at 03:00.
-OnCalendar=*-*-* 03:30:00
-# If the Pi was off at 03:30, run the missed backup soon after it starts.
+OnCalendar=Sun *-*-* 03:30:00
+# If the Pi was off then, run the missed backup soon after it starts.
 Persistent=true
 Unit=family-tree-backup.service
 

@@ -1,4 +1,4 @@
-"""Nightly backup job: destination checks, retention, rclone copy, health pings."""
+"""Scheduled backup job: destination checks, retention, rclone copy, health pings."""
 from __future__ import annotations
 
 import importlib.util

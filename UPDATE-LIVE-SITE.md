@@ -2,7 +2,7 @@
 
 This brings tree.deyan.uk up to date with everything on GitHub:
 
-- **Data safety:** import safety copies, full backup download (database + photos), nightly backups to the SSD.
+- **Data safety:** import safety copies, full backup download (database + photos), weekly backups to the SSD (Sundays).
 - **Security:** photos behind login, limits on failed logins, logging out that really ends the session.
 - **Panel features:** change history with names, timeline, partner status and dates, coordinates with a map link, formatted notes.
 - **Two people at once:** other people's changes appear within a few seconds without reloading, and a save can no longer silently overwrite someone else's change (you choose "keep mine" or "use theirs").
@@ -116,7 +116,7 @@ sudo -u familytree sed -i "s/^SECRET_KEY=.*/SECRET_KEY=$NEWKEY/" "$ENVF"
 unset NEWKEY
 sudo -u familytree tee -a "$ENVF" > /dev/null <<'EOF'
 
-# Nightly backups to the SSD
+# Weekly backups to the SSD
 SCHEDULED_BACKUP_DIR=/mnt/ssd/family-tree/backups
 SCHEDULED_BACKUP_REQUIRE_MOUNT=/mnt/ssd
 EOF
@@ -149,7 +149,7 @@ The new service listens on `127.0.0.1` only (the tunnel reaches it there), inste
 - Open a person → **Events** → **Add event**, save one, and check it appears in **Change history** with your name. Delete it again if it was only a test.
 - Live updates: open the site on your phone as well, change something on the PC (for example a place of birth) and save. The phone should show it within about 10 seconds without reloading.
 
-**B8. Turn on the nightly backups.**
+**B8. Turn on the weekly backups** (Sundays at 03:30; this also runs one straight away).
 
 ```bash
 sudo cp /home/familytree/FamilyTree/backend/family-tree-backup.service /etc/systemd/system/
@@ -161,7 +161,7 @@ journalctl -u family-tree-backup -n 20 --no-pager
 sudo ls -lh /mnt/ssd/family-tree/backups/
 ```
 
-The log should say `Backup saved: /mnt/ssd/family-tree/backups/family-tree-….zip`. The Google Drive copy and the failure alerts are optional extras, described in `backend/InstructionForPi.md` → "Nightly backups to the SSD".
+The log should say `Backup saved: /mnt/ssd/family-tree/backups/family-tree-….zip`. The Google Drive copy and the failure alerts are optional extras, described in `backend/InstructionForPi.md` → "Weekly backups to the SSD".
 
 ### If something goes wrong in Part B
 
@@ -213,7 +213,7 @@ A second login gate in front of tree.deyan.uk (one-time codes by email, like hom
 
 **Website:** nothing to do. Pushing to `main` on GitHub rebuilds tree.deyan.uk. The website and the Pi can be a step apart for a while: the website copes with an older backend (new features just don't save yet). Still, update the Pi soon after a push that changes `backend/`.
 
-A new version may upgrade the database the first time it starts (it does this itself). The nightly backup covers that, but before a big update it's worth taking ⚙ Admin Settings → **Download full backup** first.
+A new version may upgrade the database the first time it starts (it does this itself). The weekly backup covers that, but before a big update it's worth taking ⚙ Admin Settings → **Download full backup** first.
 
 **Pi:**
 
