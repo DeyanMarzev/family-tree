@@ -1,22 +1,27 @@
-/* Detail panel */
+/* Detail panel: floats over the left of the tree, so opening it never
+   resizes or moves the canvas. Under the toolbar (z-index 20), so the
+   search results still drop down over it. */
 .detail-panel {
-  position: relative;
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
   width: var(--panel-width);
-  height: 100%;
   background: var(--panel-bg);
   border-right: 1px solid var(--border);
   box-shadow: var(--panel-shadow);
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  flex-shrink: 0;
-  transition: transform 0.25s ease, width 0.25s ease;
-  z-index: 10;
+  transition: transform 0.25s ease, visibility 0s linear 0s;
+  z-index: 15;
 }
 
+/* Slid out of view; hidden once the slide ends so its fields can't be tabbed into */
 .detail-panel.hidden {
   transform: translateX(-100%);
-  width: 0;
+  visibility: hidden;
+  transition: transform 0.25s ease, visibility 0s linear 0.25s;
 }
 
 .panel-header {

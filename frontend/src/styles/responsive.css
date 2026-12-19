@@ -14,15 +14,6 @@
     --toolbar-height: 48px;
   }
 
-  .detail-panel {
-    position: absolute;
-    top: 0;
-    left: 0;
-    height: 100%;
-    z-index: 30;
-    box-shadow: 4px 0 24px rgba(0,0,0,0.2);
-  }
-
   .toolbar-logo {
     display: none;
   }
