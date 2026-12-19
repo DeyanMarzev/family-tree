@@ -36,6 +36,12 @@ function personName(id) {
 
 function subject(c) {
   if (c.kind === 'person') return personName(c.id)
+  if (c.kind === 'event') {
+    const found = family.findEvent(c.id)
+    return found
+      ? t('conflicts.event', { type: t(`events.types.${found.event.type}`), name: personName(found.person.id) })
+      : t('conflicts.unknownPerson')
+  }
   const rel = family.relationships.find(r => r.id === c.id)
   return rel ? t('conflicts.link', { a: personName(rel.personA), b: personName(rel.personB) }) : t('conflicts.unknownPerson')
 }

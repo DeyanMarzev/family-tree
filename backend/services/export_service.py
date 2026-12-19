@@ -6,6 +6,7 @@ import uuid
 from datetime import datetime, timezone
 
 from database import rows_to_list, row_to_dict
+from services.dates import normalize_date, sort_key
 
 
 # ---- Export ----------------------------------------------------------------
@@ -17,6 +18,15 @@ def build_export(conn: sqlite3.Connection, exported_by: str) -> dict:
     history = rows_to_list(conn.execute("SELECT * FROM modification_history").fetchall())
     layouts = rows_to_list(conn.execute("SELECT * FROM user_layouts").fetchall())
     couples = rows_to_list(conn.execute("SELECT * FROM user_collapsed_couples").fetchall())
+    events = rows_to_list(conn.execute("SELECT * FROM person_events").fetchall())
+
+    events_by_person: dict[str, list] = {}
+    for e in sorted(events, key=lambda e: sort_key(e["date"])):
+        events_by_person.setdefault(e["person_id"], []).append({
+            "id": e["id"], "type": e["type"], "date": e["date"], "place": e["place"],
+            "note": e["note"], "source": e["source"],
+            "addedBy": e["added_by"], "dateAdded": e["date_added"],
+        })
 
     # Attach photos and history to persons
     photos_by_person: dict[str, list] = {}
@@ -56,6 +66,10 @@ def build_export(conn: sqlite3.Connection, exported_by: str) -> dict:
             "gender": p["gender"],
             "notes": p["notes"],
             "deceased": bool(p["deceased"]),
+            "placeOfDeath": p["place_of_death"],
+            "birthSource": p["birth_source"],
+            "deathSource": p["death_source"],
+            "events": events_by_person.get(p["id"], []),
             "addedBy": p["added_by"],
             "dateAdded": p["date_added"],
             "modifiedHistory": history_by_person.get(p["id"], []),
@@ -71,6 +85,9 @@ def build_export(conn: sqlite3.Connection, exported_by: str) -> dict:
             "status": r["status"],
             "marriageDate": r["marriage_date"],
             "divorceDate": r["divorce_date"],
+            "marriagePlace": r["marriage_place"],
+            "parentType": r["parent_type"],
+            "source": r["source"],
             "addedBy": r["added_by"],
             "dateAdded": r["date_added"],
         })
@@ -120,6 +137,16 @@ def build_export(conn: sqlite3.Connection, exported_by: str) -> dict:
 _GENDERS = {"male", "female", "unknown"}
 _REL_TYPES = {"partner", "parent-child"}
 _REL_STATUSES = {"current", "past", "unknown"}
+_PARENT_TYPES = {"birth", "adoptive", "step", "foster"}
+_EVENT_TYPES = {"moved", "burial", "baptism", "adoption", "military", "education", "work", "other"}
+
+
+def _date_problem(value) -> str | None:
+    try:
+        normalize_date(value)
+        return None
+    except ValueError as exc:
+        return str(exc)
 _MAX_ERRORS = 10
 
 
@@ -154,6 +181,7 @@ def validate_import(doc) -> list[str]:
         return ["'userLayouts' must be an object."]
 
     person_ids: set[str] = set()
+    event_ids: set[str] = set()
     for i, p in enumerate(persons, start=1):
         if not isinstance(p, dict):
             if add(f"Person {i} is not an object."):
@@ -179,6 +207,28 @@ def validate_import(doc) -> list[str]:
         if p.get("coordinates") is not None and not isinstance(p.get("coordinates"), dict):
             if add(f"{label}: 'coordinates' must be an object."):
                 return errors
+        for field, name in (("dob", "date of birth"), ("dod", "date of death")):
+            problem = _date_problem(p.get(field))
+            if problem and add(f"{label}: {name}: {problem}."):
+                return errors
+        events = p.get("events")
+        if events is not None and not isinstance(events, list):
+            if add(f"{label}: 'events' must be a list."):
+                return errors
+            continue
+        for j, e in enumerate(events or [], start=1):
+            if not isinstance(e, dict) or e.get("type") not in _EVENT_TYPES:
+                kind = e.get("type") if isinstance(e, dict) else None
+                if add(f"{label}: event {j} has an unknown type '{kind}'."):
+                    return errors
+                continue
+            problem = _date_problem(e.get("date"))
+            if problem and add(f"{label}: event {j}: {problem}."):
+                return errors
+            if e.get("id"):
+                if e["id"] in event_ids and add(f"{label}: event {j}: id '{e['id']}' is used twice."):
+                    return errors
+                event_ids.add(e["id"])
 
     rel_ids: set[str] = set()
     parent_count: dict[str, int] = {}
@@ -202,10 +252,16 @@ def validate_import(doc) -> list[str]:
             problem = "links a person to themselves"
         elif r.get("status") not in (None, *_REL_STATUSES):
             problem = f"unknown status '{r.get('status')}'"
-        elif rtype == "parent-child":
+        elif _date_problem(r.get("marriageDate") or r.get("startDate")):
+            problem = "marriage date: " + _date_problem(r.get("marriageDate") or r.get("startDate"))
+        elif _date_problem(r.get("divorceDate") or r.get("endDate")):
+            problem = "end date: " + _date_problem(r.get("divorceDate") or r.get("endDate"))
+        elif rtype == "parent-child" and r.get("parentType") not in (None, *_PARENT_TYPES):
+            problem = f"unknown parent type '{r.get('parentType')}'"
+        elif rtype == "parent-child" and (r.get("parentType") or "birth") == "birth":
             parent_count[b] = parent_count.get(b, 0) + 1
             if parent_count[b] == 3:
-                problem = f"gives person '{b}' more than 2 parents"
+                problem = f"gives person '{b}' more than 2 birth parents"
         if isinstance(rid, str):
             rel_ids.add(rid)
         if problem and add(f"{label} {problem}."):
@@ -225,6 +281,7 @@ def apply_import(conn: sqlite3.Connection, doc: dict, importing_user_id: str) ->
     conn.execute("DELETE FROM modification_history")
     conn.execute("DELETE FROM relationships")
     conn.execute("DELETE FROM person_photos")
+    conn.execute("DELETE FROM person_events")
     conn.execute("DELETE FROM persons")
 
     valid_users = {
@@ -249,19 +306,35 @@ def apply_import(conn: sqlite3.Connection, doc: dict, importing_user_id: str) ->
                 id, first_name, second_name, third_name, display_name, dob, dod,
                 place_of_birth, current_residence,
                 coordinates_lat, coordinates_lng,
-                photo_url, gender, notes, deceased, added_by, date_added
-            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                photo_url, gender, notes, deceased, added_by, date_added,
+                place_of_death, birth_source, death_source
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """,
             (
                 p["id"], p.get("firstName", ""), second_name,
-                third_name, p.get("displayName") or None, p.get("dob"), p.get("dod"),
+                third_name, p.get("displayName") or None,
+                normalize_date(p.get("dob")), normalize_date(p.get("dod")),
                 p.get("placeOfBirth"), current_residence,
                 coords.get("lat"), coords.get("lng"),
                 p.get("photoUrl"), p.get("gender", "unknown"),
                 p.get("notes"), 1 if p.get("deceased") else 0,
                 added_by, p.get("dateAdded", datetime.now(timezone.utc).isoformat()),
+                p.get("placeOfDeath"), p.get("birthSource"), p.get("deathSource"),
             ),
         )
+        for e in p.get("events") or []:
+            event_by = e.get("addedBy") if e.get("addedBy") in valid_users else importing_user_id
+            conn.execute(
+                """
+                INSERT INTO person_events (id, person_id, type, date, place, note, source, added_by, date_added)
+                VALUES (?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    e.get("id") or uuid.uuid4().hex, p["id"], e["type"], normalize_date(e.get("date")),
+                    e.get("place"), e.get("note"), e.get("source"), event_by,
+                    e.get("dateAdded", datetime.now(timezone.utc).isoformat()),
+                ),
+            )
         # Photos — bare URL strings (old exports) or {url, thumbUrl|thumb_url}
         for order, photo in enumerate(p.get("photos", [])):
             if isinstance(photo, dict):
@@ -305,13 +378,16 @@ def apply_import(conn: sqlite3.Connection, doc: dict, importing_user_id: str) ->
             """
             INSERT INTO relationships
                 (id, type, person_a, person_b, status, marriage_date, divorce_date,
-                 added_by, date_added)
-            VALUES (?,?,?,?,?,?,?,?,?)
+                 added_by, date_added, marriage_place, parent_type, source)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
             """,
             (
                 r["id"], r["type"], r["personA"], r["personB"],
-                r.get("status"), marriage_date, divorce_date,
+                r.get("status"), normalize_date(marriage_date), normalize_date(divorce_date),
                 added_by, r.get("dateAdded", datetime.now(timezone.utc).isoformat()),
+                r.get("marriagePlace"),
+                (r.get("parentType") or "birth") if r["type"] == "parent-child" else None,
+                r.get("source"),
             ),
         )
 

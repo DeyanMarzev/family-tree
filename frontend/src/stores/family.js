@@ -4,6 +4,7 @@ import { api } from '@/services/api'
 import { useLayoutStore } from '@/stores/layout'
 import { useAuthStore } from '@/stores/auth'
 import { useChangesStore, newId } from '@/stores/changes'
+import { compareDates } from '@/utils/dates'
 
 // ---- Field mapping --------------------------------------------------------
 // Frontend uses: firstName, middleName, lastName, displayName, placeOfResidence
@@ -22,6 +23,30 @@ function resolvePhotoUrl(url) {
   return _serverOrigin + url
 }
 
+// Events in API shape: { id, type, date, place, note, source }
+function eventFromApi(e) {
+  return {
+    id: e.id,
+    type: e.type,
+    date: e.date || null,
+    place: e.place || '',
+    note: e.note || '',
+    source: e.source || '',
+  }
+}
+
+export function eventToApi(e) {
+  return {
+    type: e.type,
+    date: e.date || null,
+    place: e.place || null,
+    note: e.note || null,
+    source: e.source || null,
+  }
+}
+
+const sortEvents = events => [...events].sort((a, b) => compareDates(a.date, b.date))
+
 function personFromApi(p) {
   return {
     id: p.id,
@@ -36,6 +61,10 @@ function personFromApi(p) {
     placeOfResidence: p.currentResidence || '',
     coordinates: p.coordinates || null,
     deceased: p.deceased || false,
+    placeOfDeath: p.placeOfDeath || '',
+    birthSource: p.birthSource || '',
+    deathSource: p.deathSource || '',
+    events: sortEvents((p.events || []).map(eventFromApi)),
     photoUrl: resolvePhotoUrl(p.photoUrl || '') || '',
     photos: (p.photos || []).map(ph => {
       if (typeof ph === 'string') {
@@ -72,6 +101,9 @@ export function personToApi(p) {
     gender: p.gender || 'unknown',
     notes: p.notes || null,
     deceased: p.deceased || false,
+    placeOfDeath: p.placeOfDeath || null,
+    birthSource: p.birthSource || null,
+    deathSource: p.deathSource || null,
   }
 }
 
@@ -94,15 +126,25 @@ function apiPersonFromPayload(id, payload, extra = {}) {
 const EDITABLE_FIELDS = [
   'firstName', 'middleName', 'lastName', 'displayName', 'gender', 'dob', 'dod',
   'placeOfBirth', 'placeOfResidence', 'coordinates', 'deceased', 'notes',
+  'placeOfDeath', 'birthSource', 'deathSource',
 ]
 
 // The editable fields of a relationship, in API names
 export function relToApi(r) {
-  return {
+  const fields = {
     status: r.status || null,
     marriageDate: r.startDate || null,
     divorceDate: r.endDate || null,
+    marriagePlace: r.marriagePlace || null,
+    source: r.source || null,
   }
+  if (r.type === 'parent-child') fields.parentType = r.parentType || 'birth'
+  return fields
+}
+
+// Missing parent type = birth (older links)
+export function isBirthLink(r) {
+  return r.type === 'parent-child' && (r.parentType || 'birth') === 'birth'
 }
 
 // Fields that differ between two API-shaped objects: { fields, base }, where
@@ -128,6 +170,9 @@ function relFromApi(r) {
     status: r.status || null,
     startDate: r.marriageDate || null,
     endDate: r.divorceDate || null,
+    marriagePlace: r.marriagePlace || '',
+    source: r.source || '',
+    parentType: r.type === 'parent-child' ? (r.parentType || 'birth') : null,
   }
 }
 
@@ -236,8 +281,49 @@ export const useFamilyStore = defineStore('family', () => {
     if ('status' in fields) rel.status = fields.status || null
     if ('marriageDate' in fields) rel.startDate = fields.marriageDate || null
     if ('divorceDate' in fields) rel.endDate = fields.divorceDate || null
+    if ('marriagePlace' in fields) rel.marriagePlace = fields.marriagePlace || ''
+    if ('source' in fields) rel.source = fields.source || ''
+    if ('parentType' in fields && rel.type === 'parent-child') rel.parentType = fields.parentType || 'birth'
     relationships.value[idx] = rel
     return rel
+  }
+
+  // ---- Events (local) ----
+
+  function findEvent(eventId) {
+    for (const person of persons.value.values()) {
+      const event = (person.events || []).find(e => e.id === eventId)
+      if (event) return { person, event }
+    }
+    return null
+  }
+
+  function setEvents(person, events) {
+    persons.value.set(person.id, { ...person, events: sortEvents(events) })
+  }
+
+  function createEventLocal(id, data) {
+    const person = persons.value.get(data.personId)
+    if (!person) return null
+    const event = eventFromApi({ ...data, id })
+    setEvents(person, [...(person.events || []), event])
+    return event
+  }
+
+  // fields: API names; null/"" clears
+  function updateEventLocal(id, fields) {
+    const found = findEvent(id)
+    if (!found) return null
+    const event = eventFromApi({ ...eventToApi(found.event), ...fields, id })
+    setEvents(found.person, found.person.events.map(e => (e.id === id ? event : e)))
+    return event
+  }
+
+  function deleteEventLocal(id) {
+    const found = findEvent(id)
+    if (!found) return false
+    setEvents(found.person, found.person.events.filter(e => e.id !== id))
+    return true
   }
 
   function deleteRelationshipLocal(id) {
@@ -271,6 +357,13 @@ export const useFamilyStore = defineStore('family', () => {
         if (!relationships.value.some(r => r.id === op.id)) return false
         deleteRelationshipLocal(op.id)
         return true
+      case 'createEvent':
+        if (findEvent(op.id)) return false
+        return createEventLocal(op.id, op.data) !== null
+      case 'updateEvent':
+        return updateEventLocal(op.id, op.data) !== null
+      case 'deleteEvent':
+        return deleteEventLocal(op.id)
       default:
         return false
     }
@@ -302,7 +395,7 @@ export const useFamilyStore = defineStore('family', () => {
 
   // The server's cheap relationship checks, run locally so a staged mistake
   // is reported straight away instead of failing the whole Save later.
-  function validateRelationship({ type, personA, personB }) {
+  function validateRelationship({ type, personA, personB, parentType }) {
     if (personA === personB) throw new Error('personA and personB must be different')
     const same = r => r.type === type &&
       ((r.personA === personA && r.personB === personB) ||
@@ -313,7 +406,10 @@ export const useFamilyStore = defineStore('family', () => {
         : 'Parent-child relationship already exists')
     }
     if (type === 'parent-child') {
-      if (getParents(personB).length >= 2) throw new Error('Person already has 2 parents')
+      const birthParents = relationships.value.filter(r => r.personB === personB && isBirthLink(r))
+      if ((parentType || 'birth') === 'birth' && birthParents.length >= 2) {
+        throw new Error('Person already has 2 birth parents (choose adoptive, step or foster)')
+      }
       if (getDescendants(personB).includes(personA)) throw new Error('This relationship would create a cycle')
     }
   }
@@ -398,6 +494,14 @@ export const useFamilyStore = defineStore('family', () => {
       status: relData.status || null,
       marriageDate: relData.startDate || null,
       divorceDate: relData.endDate || null,
+      marriagePlace: relData.marriagePlace || null,
+      source: relData.source || null,
+    }
+    if (relData.type === 'parent-child') {
+      // A child can have two birth parents; a further parent starts as a
+      // step-parent (changeable next to their name in the detail panel)
+      const birthCount = relationships.value.filter(r => r.personB === relData.personB && isBirthLink(r)).length
+      payload.parentType = relData.parentType || (birthCount >= 2 ? 'step' : 'birth')
     }
     if (isStaging()) {
       validateRelationship(payload)
@@ -420,6 +524,10 @@ export const useFamilyStore = defineStore('family', () => {
     const start = baseline || existing
     const { fields, base } = diffFields(relToApi(start), relToApi({ ...start, ...changes }))
     if (Object.keys(fields).length === 0) return existing
+    if (fields.parentType === 'birth') {
+      const others = relationships.value.filter(r => r.id !== id && r.personB === existing.personB && isBirthLink(r))
+      if (others.length >= 2) throw new Error('Person already has 2 birth parents')
+    }
     if (isStaging()) {
       const rel = updateRelationshipLocal(id, fields)
       useChangesStore().recordUpdateRelationship(id, fields, base)
@@ -439,6 +547,48 @@ export const useFamilyStore = defineStore('family', () => {
     }
     await api.delete(`/relationships/${id}`)
     deleteRelationshipLocal(id)
+    return true
+  }
+
+  // ---- Events (burial, moves, ...) ----
+
+  // data: { personId, type, date, place, note, source }
+  async function addEvent(data) {
+    const payload = { personId: data.personId, ...eventToApi(data) }
+    if (isStaging()) {
+      const id = newId()
+      const event = createEventLocal(id, payload)
+      useChangesStore().recordCreateEvent(id, payload)
+      return event
+    }
+    const created = await api.post('/events', payload)
+    return createEventLocal(created.id, created)
+  }
+
+  // baseline: the event when the edit started (see updatePerson)
+  async function updateEvent(id, changes, baseline = null) {
+    const found = findEvent(id)
+    if (!found) return null
+    const start = baseline || found.event
+    const { fields, base } = diffFields(eventToApi(start), eventToApi({ ...start, ...changes }))
+    if (Object.keys(fields).length === 0) return found.event
+    if (isStaging()) {
+      const event = updateEventLocal(id, fields)
+      useChangesStore().recordUpdateEvent(id, fields, base)
+      return event
+    }
+    const saved = await api.put(`/events/${id}`, { ...fields, base })
+    return updateEventLocal(id, saved)
+  }
+
+  async function deleteEvent(id) {
+    if (isStaging()) {
+      deleteEventLocal(id)
+      useChangesStore().recordDeleteEvent(id)
+      return true
+    }
+    await api.delete(`/events/${id}`)
+    deleteEventLocal(id)
     return true
   }
 
@@ -502,6 +652,10 @@ export const useFamilyStore = defineStore('family', () => {
     return relationships.value
       .filter(r => r.type === 'parent-child' && r.personB === personId)
       .map(r => r.personA)
+  }
+
+  function getParentLinks(personId) {
+    return relationships.value.filter(r => r.type === 'parent-child' && r.personB === personId)
   }
 
   function getSiblings(personId) {
@@ -574,6 +728,10 @@ export const useFamilyStore = defineStore('family', () => {
     addRelationship,
     updateRelationship,
     deleteRelationship,
+    addEvent,
+    updateEvent,
+    deleteEvent,
+    findEvent,
     uploadProfilePhoto,
     uploadPersonPhoto,
     deletePersonPhoto,
@@ -582,6 +740,7 @@ export const useFamilyStore = defineStore('family', () => {
     getPartners,
     getChildren,
     getParents,
+    getParentLinks,
     getSiblings,
     getDescendants,
     getBranch,

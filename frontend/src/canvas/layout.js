@@ -16,7 +16,15 @@ export function autoArrange(persons, relationships) {
   const positions = new Map()
   if (!persons || persons.size === 0) return positions
 
-  const rels = Array.isArray(relationships) ? relationships : []
+  const all = Array.isArray(relationships) ? relationships : []
+  // Place children under their birth parents: adoptive, step and foster links
+  // only count for a child who has no birth parent in the tree
+  const hasBirthParent = new Set(
+    all.filter(r => r.type === 'parent-child' && (r.parentType || 'birth') === 'birth').map(r => r.personB)
+  )
+  const rels = all.filter(r =>
+    r.type !== 'parent-child' || (r.parentType || 'birth') === 'birth' || !hasBirthParent.has(r.personB)
+  )
   const partnerRels = rels.filter(r => r.type === 'partner')
 
   // Build adjacency

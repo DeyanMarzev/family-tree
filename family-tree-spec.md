@@ -107,6 +107,14 @@ Connections between people. Stored as a separate list, not embedded in person ob
 - A child always has exactly 0, 1, or 2 `parent-child` relationships (where they are `personB`).
 - Siblings are **derived** — they share at least one parent. Not stored explicitly.
 
+### 2.2a Added Dec 2026: dates, parent types, sources, events
+
+- **Dates** (`dob`, `dod`, marriage/end dates, event dates) are `1952`, `1952-03` or `1952-03-14`, optionally prefixed with `ABT`, `BEF` or `AFT` (the GEDCOM forms). The server rejects anything else (`backend/services/dates.py`); the frontend helper is `frontend/src/utils/dates.js`.
+- **Parent links** have `parentType`: `birth` (default; missing = birth), `adoptive`, `step` or `foster`. A child can have at most two birth parents and any number of others. Non-birth links are drawn dashed, and the automatic layout places a child under their birth parents.
+- **Sources**: `birthSource` and `deathSource` on a person, `source` on a relationship and on each event: free text saying where a fact came from.
+- **Places**: `placeOfDeath` on a person, `marriagePlace` on a partner link.
+- **Events** (`person_events` table, `/api/events`, and `createEvent`/`updateEvent`/`deleteEvent` in batch saves): `{ type, date, place, note, source }`, where type is `moved`, `burial`, `baptism`, `adoption`, `military`, `education`, `work` or `other`. Changes are listed in the person's history as field `event`. Exports include them under each person's `events`.
+
 ### 2.3 User
 
 | Field | Type | Notes |

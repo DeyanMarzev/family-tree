@@ -113,7 +113,12 @@
     "coordinatesInvalid": "Use latitude, longitude, e.g. 42.6977, 23.3219",
     "openMap": "Open on map",
     "editNotes": "Edit",
-    "notesHint": "Formatting: **bold**, *italic*, - list, # heading, [link text](https://…)"
+    "notesHint": "Formatting: **bold**, *italic*, - list, # heading, [link text](https://…)",
+    "birth": "Birth",
+    "death": "Death",
+    "placeOfDeath": "Place of death",
+    "birthSource": "Source (birth)",
+    "deathSource": "Source (death)"
   },
   "gender": {
     "male": "Male",
@@ -200,7 +205,8 @@
     "endDate": "Separated / divorced on",
     "marriedOn": "married {date}",
     "endedOn": "ended {date}",
-    "endBeforeStart": "The end date is before the marriage date."
+    "endBeforeStart": "The end date is before the marriage date.",
+    "marriagePlace": "Place of marriage"
   },
   "conflicts": {
     "intro": "Someone else changed these while you were editing. Choose which version to keep, then Save.",
@@ -212,6 +218,68 @@
     "unknownPerson": "unnamed person",
     "saveBlocked": "Resolve the changes made by others first (the bar under the toolbar)",
     "panel": "Someone else changed this while you were editing. Their version: {values}. Yours is kept: Save replaces theirs.",
-    "linkChanged": "Someone else changed this link meanwhile. It now reads: {summary}. Apply again to replace it with yours."
+    "linkChanged": "Someone else changed this link meanwhile. It now reads: {summary}. Apply again to replace it with yours.",
+    "event": "{type} – {name}"
+  },
+  "dates": {
+    "precision": "How exact",
+    "exact": "Exact",
+    "about": "About",
+    "before": "Before",
+    "after": "After",
+    "day": "Day",
+    "month": "Month",
+    "year": "Year",
+    "invalid": "Not a date yet: a year is needed, and a day needs a month.",
+    "deathBeforeBirth": "The date of death is before the date of birth.",
+    "qual": {
+      "ABT": "about {date}",
+      "BEF": "before {date}",
+      "AFT": "after {date}"
+    }
+  },
+  "sources": {
+    "source": "Source",
+    "placeholder": "e.g. birth certificate, or Grandma (2024)",
+    "shortLabel": "source: {source}"
+  },
+  "parentTypes": {
+    "label": "Parent type",
+    "hint": "How this parent is related to the child",
+    "parent": {
+      "birth": "birth",
+      "adoptive": "adoptive",
+      "step": "step",
+      "foster": "foster"
+    },
+    "child": {
+      "adoptive": "adopted",
+      "step": "stepchild",
+      "foster": "foster child"
+    }
+  },
+  "events": {
+    "title": "Events",
+    "none": "No events recorded.",
+    "add": "Add event",
+    "edit": "Edit",
+    "delete": "Delete",
+    "type": "Type",
+    "date": "Date",
+    "place": "Place",
+    "note": "Note",
+    "confirmDelete": "Delete this event ({event})?",
+    "changedMeanwhile": "Someone else changed this event meanwhile; their version is now shown. Save again to replace it with yours.",
+    "types": {
+      "moved": "Moved",
+      "burial": "Burial",
+      "baptism": "Baptism",
+      "adoption": "Adoption",
+      "military": "Military service",
+      "education": "Education",
+      "work": "Work",
+      "other": "Other"
+    },
+    "historyLabel": "Event"
   }
 }

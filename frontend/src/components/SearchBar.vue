@@ -38,6 +38,7 @@
 import { ref, onMounted, onUnmounted } from 'vue'
 import { useSearch } from '@/composables/useSearch'
 import { useUiStore } from '@/stores/ui'
+import { shortYear } from '@/utils/dates'
 
 const emit = defineEmits(['navigate'])
 
@@ -87,8 +88,8 @@ function getDisplayName(person) {
 }
 
 function getYears(person) {
-  const born = person.dob ? new Date(person.dob).getFullYear() : '?'
-  const died = person.deceased && person.dod ? new Date(person.dod).getFullYear() : ''
+  const born = shortYear(person.dob) || '?'
+  const died = person.deceased ? shortYear(person.dod) : ''
   return died ? `${born}–${died}` : `*${born}`
 }
 

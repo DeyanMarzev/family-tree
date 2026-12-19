@@ -19,6 +19,9 @@ class RelationshipCreate(BaseModel):
     status: Optional[str] = None
     marriageDate: Optional[str] = None
     divorceDate: Optional[str] = None
+    marriagePlace: Optional[str] = None
+    parentType: Optional[str] = None     # parent links: birth/adoptive/step/foster
+    source: Optional[str] = None
 
     @model_validator(mode="after")
     def validate_not_self(self):
@@ -33,6 +36,9 @@ class RelationshipUpdate(BaseModel):
     status: Optional[str] = None
     marriageDate: Optional[str] = None
     divorceDate: Optional[str] = None
+    marriagePlace: Optional[str] = None
+    parentType: Optional[str] = None
+    source: Optional[str] = None
 
 
 class RelationshipEdit(RelationshipUpdate):
@@ -51,6 +57,9 @@ def _rel_to_dict(row) -> dict:
         "status": d["status"],
         "marriageDate": d["marriage_date"],
         "divorceDate": d["divorce_date"],
+        "marriagePlace": d["marriage_place"],
+        "parentType": (d["parent_type"] or "birth") if d["type"] == "parent-child" else None,
+        "source": d["source"],
         "addedBy": d["added_by"],
         "dateAdded": d["date_added"],
     }

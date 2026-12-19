@@ -14,17 +14,34 @@ from datetime import datetime, timezone
 
 from fastapi import HTTPException
 
-from services.history_service import record_changes
+from services.dates import check_date, sort_key
+from services.history_service import record_changes, record_event_change
 
 _ID_RE = re.compile(r"^[0-9a-f]{32}$")
 
 REL_STATUSES = ("current", "past", "unknown")
+# How a parent is related to a child. Missing (older rows) means birth.
+PARENT_TYPES = ("birth", "adoptive", "step", "foster")
+MAX_BIRTH_PARENTS = 2
 
 # API field -> relationships column, for the fields an update may change.
 REL_COLUMNS = {
     "status": "status",
     "marriageDate": "marriage_date",
     "divorceDate": "divorce_date",
+    "marriagePlace": "marriage_place",
+    "parentType": "parent_type",
+    "source": "source",
+}
+
+EVENT_TYPES = ("moved", "burial", "baptism", "adoption", "military", "education", "work", "other")
+# API field -> person_events column
+EVENT_COLUMNS = {
+    "type": "type",
+    "date": "date",
+    "place": "place",
+    "note": "note",
+    "source": "source",
 }
 
 
@@ -44,6 +61,10 @@ _FIELD_LABELS = {
     "coordinatesLat": "latitude", "coordinatesLng": "longitude", "photoUrl": "profile photo",
     "gender": "gender", "notes": "notes", "deceased": "deceased",
     "status": "status", "marriageDate": "marriage date", "divorceDate": "end date",
+    "placeOfDeath": "place of death", "birthSource": "source for the birth",
+    "deathSource": "source for the death", "marriagePlace": "marriage place",
+    "parentType": "parent type", "source": "source",
+    "type": "type", "date": "date", "place": "place", "note": "note",
 }
 
 
@@ -84,6 +105,39 @@ def _check_status(status) -> None:
     if status is not None and status not in REL_STATUSES:
         raise HTTPException(422, f"status must be one of {', '.join(REL_STATUSES)}")
 
+
+def _check_order(start, end, message: str) -> None:
+    """Refuse an end before a start, unless either is approximate."""
+    if not start or not end or start[:1].isalpha() or end[:1].isalpha():
+        return
+    if sort_key(end) < sort_key(start) and not end.startswith(start[:len(end)]):
+        raise HTTPException(422, message)
+
+
+def _clean_person_dates(values: dict, labels=(("dob", "date of birth"), ("dod", "date of death"))) -> None:
+    """Normalize dob/dod in place (values uses whatever keys labels name)."""
+    for key, label in labels:
+        if key in values:
+            values[key] = check_date(values[key], label)
+
+
+def _birth_parent_count(db, child_id: str, except_rel: str | None = None) -> int:
+    return db.execute(
+        """
+        SELECT COUNT(*) FROM relationships
+        WHERE type = 'parent-child' AND person_b = ?
+          AND COALESCE(parent_type, 'birth') = 'birth' AND id != COALESCE(?, '')
+        """,
+        (child_id, except_rel),
+    ).fetchone()[0]
+
+
+def _check_parent_type(value) -> str:
+    value = value or "birth"
+    if value not in PARENT_TYPES:
+        raise HTTPException(422, f"parentType must be one of {', '.join(PARENT_TYPES)}")
+    return value
+
 # API field -> persons column. Updates write only the fields present; an
 # explicit null clears the column.
 PERSON_COLUMNS = {
@@ -101,6 +155,9 @@ PERSON_COLUMNS = {
     "gender": "gender",
     "notes": "notes",
     "deceased": "deceased",
+    "placeOfDeath": "place_of_death",
+    "birthSource": "birth_source",
+    "deathSource": "death_source",
 }
 
 
@@ -124,14 +181,18 @@ def _now() -> str:
 def create_person(db: sqlite3.Connection, user_id: str, data: dict, person_id: str | None = None) -> str:
     """data uses API field names (firstName, ...). Returns the new person's id."""
     person_id = _new_id(db, "persons", person_id)
+    data = dict(data)
+    _clean_person_dates(data)
+    _check_order(data.get("dob"), data.get("dod"), "The date of death is before the date of birth")
     db.execute(
         """
         INSERT INTO persons (
             id, first_name, second_name, third_name, display_name, dob, dod,
             place_of_birth, current_residence,
             coordinates_lat, coordinates_lng,
-            photo_url, gender, notes, deceased, added_by, date_added
-        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            photo_url, gender, notes, deceased, added_by, date_added,
+            place_of_death, birth_source, death_source
+        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
         """,
         (
             person_id, data.get("firstName") or "", data.get("secondName"), data.get("thirdName"),
@@ -141,6 +202,7 @@ def create_person(db: sqlite3.Connection, user_id: str, data: dict, person_id: s
             data.get("photoUrl"), data.get("gender") or "unknown", data.get("notes"),
             1 if data.get("deceased") else 0,
             user_id, _now(),
+            data.get("placeOfDeath"), data.get("birthSource"), data.get("deathSource"),
         ),
     )
     return person_id
@@ -157,6 +219,11 @@ def update_person(
     _check_base(old_row, PERSON_COLUMNS, fields, base, _person_label(old_row))
 
     updates = {PERSON_COLUMNS[f]: v for f, v in fields.items() if f in PERSON_COLUMNS}
+    _clean_person_dates(updates)
+    _check_order(
+        updates.get("dob", old_row["dob"]), updates.get("dod", old_row["dod"]),
+        "The date of death is before the date of birth",
+    )
 
     # NOT NULL columns: null means "reset", not "store NULL"
     if "first_name" in updates and updates["first_name"] is None:
@@ -186,9 +253,18 @@ def delete_person(db: sqlite3.Connection, person_id: str) -> None:
 # ---- Relationships ---------------------------------------------------------
 
 def create_relationship(db: sqlite3.Connection, user_id: str, data: dict, rel_id: str | None = None) -> str:
-    """data: {type, personA, personB, status?, marriageDate?, divorceDate?}."""
+    """data: {type, personA, personB, status?, marriageDate?, divorceDate?,
+    marriagePlace?, parentType?, source?}."""
     rel_type, a, b = data["type"], data["personA"], data["personB"]
     _check_status(data.get("status"))
+    marriage_date = check_date(data.get("marriageDate"), "marriage date")
+    divorce_date = check_date(data.get("divorceDate"), "end date")
+    _check_order(marriage_date, divorce_date, "The end date is before the marriage date")
+    parent_type = None
+    if rel_type == "parent-child":
+        parent_type = _check_parent_type(data.get("parentType"))
+    elif data.get("parentType"):
+        raise HTTPException(422, "parentType is only for parent links")
 
     for pid in (a, b):
         if not db.execute("SELECT 1 FROM persons WHERE id = ?", (pid,)).fetchone():
@@ -217,12 +293,10 @@ def create_relationship(db: sqlite3.Connection, user_id: str, data: dict, rel_id
         if dup:
             raise HTTPException(409, "Parent-child relationship already exists")
 
-        count = db.execute(
-            "SELECT COUNT(*) FROM relationships WHERE type = 'parent-child' AND person_b = ?",
-            (b,),
-        ).fetchone()[0]
-        if count >= 2:
-            raise HTTPException(409, "Person already has 2 parents")
+        if parent_type == "birth" and _birth_parent_count(db, b) >= MAX_BIRTH_PARENTS:
+            raise HTTPException(
+                409, "Person already has 2 birth parents (choose adoptive, step or foster)"
+            )
 
         if is_ancestor(db, b, a):
             raise HTTPException(409, "This relationship would create a cycle")
@@ -232,13 +306,14 @@ def create_relationship(db: sqlite3.Connection, user_id: str, data: dict, rel_id
         """
         INSERT INTO relationships
             (id, type, person_a, person_b, status, marriage_date, divorce_date,
-             added_by, date_added)
-        VALUES (?,?,?,?,?,?,?,?,?)
+             added_by, date_added, marriage_place, parent_type, source)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
         """,
         (
             rel_id, rel_type, a, b,
-            data.get("status"), data.get("marriageDate"), data.get("divorceDate"),
+            data.get("status"), marriage_date, divorce_date,
             user_id, _now(),
+            data.get("marriagePlace") or None, parent_type, data.get("source") or None,
         ),
     )
     return rel_id
@@ -247,14 +322,34 @@ def create_relationship(db: sqlite3.Connection, user_id: str, data: dict, rel_id
 def update_relationship(
     db: sqlite3.Connection, rel_id: str, fields: dict, base: dict | None = None,
 ) -> None:
-    """fields: only the API fields being changed (status, marriageDate,
-    divorceDate); an explicit None or "" clears the field."""
+    """fields: only the API fields being changed (see REL_COLUMNS); an
+    explicit None or "" clears the field."""
     row = db.execute("SELECT * FROM relationships WHERE id = ?", (rel_id,)).fetchone()
     if not row:
         raise HTTPException(404, "Relationship not found")
     _check_base(row, REL_COLUMNS, fields, base, "this link")
     updates = {REL_COLUMNS[f]: (v or None) for f, v in fields.items() if f in REL_COLUMNS}
     _check_status(updates.get("status"))
+    if "marriage_date" in updates:
+        updates["marriage_date"] = check_date(updates["marriage_date"], "marriage date")
+    if "divorce_date" in updates:
+        updates["divorce_date"] = check_date(updates["divorce_date"], "end date")
+    _check_order(
+        updates.get("marriage_date", row["marriage_date"]), updates.get("divorce_date", row["divorce_date"]),
+        "The end date is before the marriage date",
+    )
+    if "parent_type" in updates:
+        if row["type"] != "parent-child":
+            if updates["parent_type"]:
+                raise HTTPException(422, "parentType is only for parent links")
+        else:
+            updates["parent_type"] = _check_parent_type(updates["parent_type"])
+            if (
+                updates["parent_type"] == "birth"
+                and (row["parent_type"] or "birth") != "birth"
+                and _birth_parent_count(db, row["person_b"], except_rel=rel_id) >= MAX_BIRTH_PARENTS
+            ):
+                raise HTTPException(409, "Person already has 2 birth parents")
     if not updates:
         return
     set_clause = ", ".join(f"{k} = ?" for k in updates)
@@ -265,6 +360,75 @@ def delete_relationship(db: sqlite3.Connection, rel_id: str) -> None:
     if not db.execute("SELECT 1 FROM relationships WHERE id = ?", (rel_id,)).fetchone():
         raise HTTPException(404, "Relationship not found")
     db.execute("DELETE FROM relationships WHERE id = ?", (rel_id,))
+
+
+# ---- Events (burial, moves, ...) ---------------------------------------------
+
+def _clean_event(fields: dict) -> dict:
+    """API fields -> columns, checked. Only the keys present are returned."""
+    cols = {EVENT_COLUMNS[f]: v for f, v in fields.items() if f in EVENT_COLUMNS}
+    for key in ("place", "note", "source"):
+        if key in cols:
+            cols[key] = (cols[key] or "").strip() or None
+    if "type" in cols and cols["type"] not in EVENT_TYPES:
+        raise HTTPException(422, f"type must be one of {', '.join(EVENT_TYPES)}")
+    if "date" in cols:
+        cols["date"] = check_date(cols["date"], "event date")
+    return cols
+
+
+def event_summary(row) -> str:
+    """One line for the change history, e.g. "burial · 1990 · Sofia"."""
+    return " · ".join(filter(None, [row["type"], row["date"], row["place"]]))
+
+
+def create_event(
+    db: sqlite3.Connection, user_id: str, person_id: str, data: dict, event_id: str | None = None,
+) -> str:
+    if not db.execute("SELECT 1 FROM persons WHERE id = ?", (person_id,)).fetchone():
+        raise HTTPException(404, "Person not found")
+    cols = _clean_event(data)
+    if not cols.get("type"):
+        raise HTTPException(422, f"type must be one of {', '.join(EVENT_TYPES)}")
+    event_id = _new_id(db, "person_events", event_id)
+    db.execute(
+        """
+        INSERT INTO person_events (id, person_id, type, date, place, note, source, added_by, date_added)
+        VALUES (?,?,?,?,?,?,?,?,?)
+        """,
+        (event_id, person_id, cols["type"], cols.get("date"), cols.get("place"),
+         cols.get("note"), cols.get("source"), user_id, _now()),
+    )
+    row = db.execute("SELECT * FROM person_events WHERE id = ?", (event_id,)).fetchone()
+    record_event_change(db, person_id, user_id, None, event_summary(row))
+    return event_id
+
+
+def update_event(
+    db: sqlite3.Connection, user_id: str, event_id: str, fields: dict, base: dict | None = None,
+) -> None:
+    row = db.execute("SELECT * FROM person_events WHERE id = ?", (event_id,)).fetchone()
+    if not row:
+        raise HTTPException(404, "Event not found")
+    _check_base(row, EVENT_COLUMNS, fields, base, "this event")
+    cols = _clean_event(fields)
+    if "type" in cols and not cols["type"]:
+        raise HTTPException(422, "An event needs a type")
+    if not cols:
+        return
+    set_clause = ", ".join(f"{k} = ?" for k in cols)
+    db.execute(f"UPDATE person_events SET {set_clause} WHERE id = ?", (*cols.values(), event_id))
+    new_row = db.execute("SELECT * FROM person_events WHERE id = ?", (event_id,)).fetchone()
+    if dict(new_row) != dict(row):
+        record_event_change(db, row["person_id"], user_id, event_summary(row), event_summary(new_row))
+
+
+def delete_event(db: sqlite3.Connection, user_id: str, event_id: str) -> None:
+    row = db.execute("SELECT * FROM person_events WHERE id = ?", (event_id,)).fetchone()
+    if not row:
+        raise HTTPException(404, "Event not found")
+    db.execute("DELETE FROM person_events WHERE id = ?", (event_id,))
+    record_event_change(db, row["person_id"], user_id, event_summary(row), None)
 
 
 def is_ancestor(db: sqlite3.Connection, potential_ancestor: str, potential_descendant: str) -> bool:

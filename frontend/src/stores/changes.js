@@ -5,7 +5,7 @@ import { saveDraft, loadDraft, deleteDraft } from '@/services/draftStorage'
 import { i18n } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useLayoutStore } from '@/stores/layout'
-import { useFamilyStore, personToApi, relToApi } from '@/stores/family'
+import { useFamilyStore, personToApi, relToApi, eventToApi } from '@/stores/family'
 import { useUiStore } from '@/stores/ui'
 
 // 32-hex IDs, the same format the server generates. New persons/relationships
@@ -78,9 +78,16 @@ export const useChangesStore = defineStore('changes', () => {
 
   function recordDeletePerson(id) {
     const createdInDraft = !!findOp('createPerson', id)
+    // Events of a person who only exists in the draft go with them; the server
+    // removes a saved person's events itself
+    const draftEvents = new Set(
+      operations.value.filter(o => o.op === 'createEvent' && o.data.personId === id).map(o => o.id)
+    )
     operations.value = operations.value.filter(o =>
       !((o.op === 'createPerson' || o.op === 'updatePerson') && o.id === id) &&
-      !(o.op === 'createRelationship' && (o.data.personA === id || o.data.personB === id))
+      !(o.op === 'createRelationship' && (o.data.personA === id || o.data.personB === id)) &&
+      !(createdInDraft && ['createEvent', 'updateEvent', 'deleteEvent'].includes(o.op) &&
+        (draftEvents.has(o.id) || o.data?.personId === id))
     )
     // The server removes a deleted person's photos itself
     dropPhotosFor(id)
@@ -101,6 +108,23 @@ export const useChangesStore = defineStore('changes', () => {
       operations.value = operations.value.filter(o => !(o.op === 'createRelationship' && o.id === id))
     } else {
       operations.value.push({ op: 'deleteRelationship', id })
+    }
+  }
+
+  function recordCreateEvent(id, data) {
+    operations.value.push({ op: 'createEvent', id, data: { ...data } })
+  }
+
+  function recordUpdateEvent(id, fields, base) {
+    recordUpdate('createEvent', 'updateEvent', id, fields, base)
+  }
+
+  function recordDeleteEvent(id) {
+    operations.value = operations.value.filter(o => !(o.op === 'updateEvent' && o.id === id))
+    if (findOp('createEvent', id)) {
+      operations.value = operations.value.filter(o => !(o.op === 'createEvent' && o.id === id))
+    } else {
+      operations.value.push({ op: 'deleteEvent', id })
     }
   }
 
@@ -193,6 +217,11 @@ export const useChangesStore = defineStore('changes', () => {
       if (!r) return null
       kind = 'link'
       current = relToApi(r)
+    } else if (op.op === 'updateEvent') {
+      const found = family.findEvent(op.id)
+      if (!found) return null
+      kind = 'event'
+      current = eventToApi(found.event)
     } else {
       return null
     }
@@ -205,7 +234,7 @@ export const useChangesStore = defineStore('changes', () => {
   // choice 'mine': save my values over theirs; 'theirs': drop my change.
   function resolveConflict(conflict, choice) {
     const family = useFamilyStore()
-    const opName = conflict.kind === 'person' ? 'updatePerson' : 'updateRelationship'
+    const opName = { person: 'updatePerson', link: 'updateRelationship', event: 'updateEvent' }[conflict.kind]
     const op = findOp(opName, conflict.id)
     if (op) {
       for (const { field, theirs } of conflict.fields) {
@@ -420,6 +449,9 @@ export const useChangesStore = defineStore('changes', () => {
     recordCreateRelationship,
     recordUpdateRelationship,
     recordDeleteRelationship,
+    recordCreateEvent,
+    recordUpdateEvent,
+    recordDeleteEvent,
     stageProfilePhoto,
     stageGalleryPhoto,
     stagePhotoDelete,

@@ -17,6 +17,16 @@ const PERSON_FIELDS = {
   status: 'partner.status',
   marriageDate: 'partner.marriageDate',
   divorceDate: 'partner.endDate',
+  placeOfDeath: 'panel.placeOfDeath',
+  birthSource: 'panel.birthSource',
+  deathSource: 'panel.deathSource',
+  marriagePlace: 'partner.marriagePlace',
+  parentType: 'parentTypes.label',
+  source: 'sources.source',
+  type: 'events.type',
+  date: 'events.date',
+  place: 'events.place',
+  note: 'events.note',
 }
 
 const STATUS = { current: 'partner.statusCurrent', past: 'partner.statusPast', unknown: 'partner.statusUnknown' }
@@ -30,6 +40,8 @@ export function apiValueLabel(t, field, value) {
   if (field === 'gender') return t(`gender.${value}`)
   if (field === 'deceased') return value ? t('audit.yes') : t('audit.no')
   if (field === 'status' && STATUS[value]) return t(STATUS[value])
+  if (field === 'parentType') return t(`parentTypes.parent.${value}`)
+  if (field === 'type') return t(`events.types.${value}`)
   const text = String(value)
   return text.length > 50 ? text.slice(0, 50) + '…' : text
 }

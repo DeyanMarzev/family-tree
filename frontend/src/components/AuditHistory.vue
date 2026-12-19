@@ -33,6 +33,7 @@
 <script setup>
 import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { formatDate as formatFamilyDate, isValidDate } from '@/utils/dates'
 import { api } from '@/services/api'
 
 // person: the person object from the family store. The store replaces it
@@ -41,7 +42,7 @@ const props = defineProps({
   person: { type: Object, default: null },
 })
 
-const { t } = useI18n()
+const { t, te, locale } = useI18n()
 const open = ref(false)
 const entries = ref([])
 const state = ref('idle')     // idle | loading | ready | unsaved | error
@@ -91,6 +92,10 @@ const FIELD_LABELS = {
   coordinates_lng: 'audit.longitude',
   notes: 'panel.notes',
   photo_url: 'audit.profilePhoto',
+  place_of_death: 'panel.placeOfDeath',
+  birth_source: 'panel.birthSource',
+  death_source: 'panel.deathSource',
+  event: 'events.historyLabel',
 }
 
 function fieldLabel(field) {
@@ -101,6 +106,13 @@ function valueLabel(field, value) {
   if (value === null || value === undefined || value === '') return '—'
   if (field === 'gender') return t(`gender.${value}`)
   if (field === 'deceased') return value === '1' || value === 'True' ? t('audit.yes') : t('audit.no')
+  if (field === 'event') {
+    // "burial · ABT 1990 · Sofia": translate the type and the date
+    const [type, ...rest] = value.split(' · ')
+    const parts = rest.map(p => (isValidDate(p) && /\d{4}/.test(p) ? formatFamilyDate(p, t, locale.value) : p))
+    return [te(`events.types.${type}`) ? t(`events.types.${type}`) : type, ...parts].join(' · ')
+  }
+  if ((field === 'dob' || field === 'dod') && isValidDate(value)) return formatFamilyDate(value, t, locale.value)
   return value
 }
 

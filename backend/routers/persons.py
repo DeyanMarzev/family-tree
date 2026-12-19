@@ -7,7 +7,7 @@ from pydantic import BaseModel
 
 from database import get_db, rows_to_list, row_to_dict
 from middleware.auth_middleware import CurrentUser, get_current_user, require_roles
-from services import tree_service
+from services import dates, tree_service
 from services.history_service import person_history
 from services.photo_service import (
     delete_all_person_photos,
@@ -33,6 +33,9 @@ class PersonCreate(BaseModel):
     gender: str = "unknown"
     notes: Optional[str] = None
     deceased: bool = False
+    placeOfDeath: Optional[str] = None
+    birthSource: Optional[str] = None
+    deathSource: Optional[str] = None
 
 
 class PersonUpdate(PersonCreate):
@@ -48,7 +51,27 @@ class PersonEdit(PersonUpdate):
 
 
 
-def _row_to_person(row, photos=None, history=None) -> dict:
+def event_to_dict(row) -> dict:
+    return {
+        "id": row["id"],
+        "type": row["type"],
+        "date": row["date"],
+        "place": row["place"],
+        "note": row["note"],
+        "source": row["source"],
+    }
+
+
+def _events_for(db, person_id: str) -> list:
+    rows = db.execute("SELECT * FROM person_events WHERE person_id = ?", (person_id,)).fetchall()
+    return sort_events([event_to_dict(r) for r in rows])
+
+
+def sort_events(events: list) -> list:
+    return sorted(events, key=lambda e: dates.sort_key(e["date"]))
+
+
+def _row_to_person(row, photos=None, history=None, events=None) -> dict:
     """photos should be a list of dicts: [{"id": ..., "url": ..., "thumb_url": ...}]"""
     d = dict(row)
     return {
@@ -69,9 +92,13 @@ def _row_to_person(row, photos=None, history=None) -> dict:
         "gender": d["gender"],
         "notes": d["notes"],
         "deceased": bool(d["deceased"]),
+        "placeOfDeath": d["place_of_death"],
+        "birthSource": d["birth_source"],
+        "deathSource": d["death_source"],
         "addedBy": d["added_by"],
         "dateAdded": d["date_added"],
         "photos": photos or [],
+        "events": events or [],
         "modifiedHistory": history or [],
     }
 
@@ -86,14 +113,21 @@ def list_persons(_: CurrentUser = Depends(get_current_user)):
     with get_db() as db:
         rows = db.execute("SELECT * FROM persons").fetchall()
         photos = db.execute("SELECT * FROM person_photos").fetchall()
+        event_rows = db.execute("SELECT * FROM person_events").fetchall()
 
     photos_by_person: dict[str, list] = {}
     for p in photos:
         photos_by_person.setdefault(p["person_id"], []).append(
             {"id": p["id"], "url": p["photo_url"], "thumb_url": p["thumb_url"]}
         )
+    events_by_person: dict[str, list] = {}
+    for e in event_rows:
+        events_by_person.setdefault(e["person_id"], []).append(event_to_dict(e))
 
-    return [_row_to_person(r, photos_by_person.get(r["id"])) for r in rows]
+    return [
+        _row_to_person(r, photos_by_person.get(r["id"]), events=sort_events(events_by_person.get(r["id"], [])))
+        for r in rows
+    ]
 
 
 @router.get("/{person_id}")
@@ -107,8 +141,9 @@ def get_person(person_id: str, _: CurrentUser = Depends(get_current_user)):
             (person_id,),
         ).fetchall()
         history = person_history(db, person_id)
+        events = _events_for(db, person_id)
 
-    return _row_to_person(row, _photo_rows_to_list(photos), history)
+    return _row_to_person(row, _photo_rows_to_list(photos), history, events)
 
 
 @router.get("/{person_id}/history")
@@ -145,7 +180,8 @@ def update_person(
             "SELECT id, photo_url, thumb_url FROM person_photos WHERE person_id = ? ORDER BY sort_order",
             (person_id,),
         ).fetchall()
-    return _row_to_person(row, _photo_rows_to_list(photos))
+        events = _events_for(db, person_id)
+    return _row_to_person(row, _photo_rows_to_list(photos), events=events)
 
 
 @router.delete("/{person_id}", status_code=204)
@@ -183,8 +219,9 @@ async def upload_profile_photo(
             "SELECT id, photo_url, thumb_url FROM person_photos WHERE person_id = ? ORDER BY sort_order",
             (person_id,),
         ).fetchall()
+        events = _events_for(db, person_id)
 
-    return _row_to_person(row, _photo_rows_to_list(photos))
+    return _row_to_person(row, _photo_rows_to_list(photos), events=events)
 
 
 @router.post("/{person_id}/photos", status_code=201)

@@ -68,6 +68,14 @@ _COLUMN_UPGRADES = (
     ("user_layouts", "has_position", "INTEGER NOT NULL DEFAULT 1"),
     # Vertical offset from the birth-year line, set by dragging a card.
     ("user_layouts", "offset_y", "REAL NOT NULL DEFAULT 0"),
+    # Where someone died, and where each fact came from
+    ("persons", "place_of_death", "TEXT"),
+    ("persons", "birth_source", "TEXT"),
+    ("persons", "death_source", "TEXT"),
+    # Parent links: birth / adoptive / step / foster (NULL = birth)
+    ("relationships", "parent_type", "TEXT"),
+    ("relationships", "marriage_place", "TEXT"),
+    ("relationships", "source", "TEXT"),
 )
 
 

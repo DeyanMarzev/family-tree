@@ -20,17 +20,25 @@
           <option value="unknown">{{ $t('partner.statusUnknown') }}</option>
         </select>
       </label>
+      <div class="partner-field">
+        <span>{{ $t('partner.marriageDate') }}</span>
+        <DateInput v-model="form.startDate" @invalid="v => (invalid.start = v)" />
+      </div>
       <label>
-        {{ $t('partner.marriageDate') }}
-        <input type="date" v-model="form.startDate" />
+        {{ $t('partner.marriagePlace') }}
+        <input v-model="form.marriagePlace" />
       </label>
+      <div class="partner-field">
+        <span>{{ $t('partner.endDate') }}</span>
+        <DateInput v-model="form.endDate" @invalid="v => (invalid.end = v)" />
+      </div>
       <label>
-        {{ $t('partner.endDate') }}
-        <input type="date" v-model="form.endDate" />
+        {{ $t('sources.source') }}
+        <input v-model="form.source" :placeholder="$t('sources.placeholder')" />
       </label>
       <div v-if="error" class="partner-error">{{ error }}</div>
       <div class="partner-form-buttons">
-        <button class="btn btn-primary btn-sm" :disabled="busy" @click="apply">
+        <button class="btn btn-primary btn-sm" :disabled="busy || invalid.start || invalid.end" @click="apply">
           {{ auth.isAdmin ? $t('panel.apply') : $t('panel.save') }}
         </button>
         <button class="btn btn-ghost btn-sm" :disabled="busy" @click="editing = false">
@@ -47,20 +55,23 @@ import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useFamilyStore } from '@/stores/family'
 import { useChangesStore } from '@/stores/changes'
+import { formatDate, endsBeforeStart } from '@/utils/dates'
+import DateInput from './DateInput.vue'
 
 const props = defineProps({
   rel: { type: Object, required: true },   // partner relationship from the family store
   canEdit: Boolean,
 })
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const auth = useAuthStore()
 const family = useFamilyStore()
 
 const editing = ref(false)
 const busy = ref(false)
 const error = ref('')
-const form = ref({ status: '', startDate: '', endDate: '' })
+const form = ref({ status: '', startDate: '', endDate: '', marriagePlace: '', source: '' })
+const invalid = ref({ start: false, end: false })
 // The link as it was when the form opened (see family.updateRelationship)
 let baseline = null
 
@@ -72,8 +83,13 @@ const STATUS_KEYS = { current: 'partner.statusCurrent', past: 'partner.statusPas
 const summary = computed(() => {
   const parts = []
   if (props.rel.status && STATUS_KEYS[props.rel.status]) parts.push(t(STATUS_KEYS[props.rel.status]))
-  if (props.rel.startDate) parts.push(t('partner.marriedOn', { date: props.rel.startDate }))
-  if (props.rel.endDate) parts.push(t('partner.endedOn', { date: props.rel.endDate }))
+  const married = [
+    props.rel.startDate && formatDate(props.rel.startDate, t, locale.value),
+    props.rel.marriagePlace,
+  ].filter(Boolean).join(', ')
+  if (married) parts.push(t('partner.marriedOn', { date: married }))
+  if (props.rel.endDate) parts.push(t('partner.endedOn', { date: formatDate(props.rel.endDate, t, locale.value) }))
+  if (props.rel.source) parts.push(t('sources.shortLabel', { source: props.rel.source }))
   return parts.join(' · ')
 })
 
@@ -83,14 +99,17 @@ function startEdit() {
     status: props.rel.status || '',
     startDate: props.rel.startDate || '',
     endDate: props.rel.endDate || '',
+    marriagePlace: props.rel.marriagePlace || '',
+    source: props.rel.source || '',
   }
+  invalid.value = { start: false, end: false }
   error.value = ''
   editing.value = true
 }
 
 async function apply() {
   error.value = ''
-  if (form.value.startDate && form.value.endDate && form.value.endDate < form.value.startDate) {
+  if (endsBeforeStart(form.value.startDate, form.value.endDate)) {
     error.value = t('partner.endBeforeStart')
     return
   }
@@ -152,6 +171,14 @@ async function apply() {
 }
 
 .partner-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.partner-field {
   display: flex;
   flex-direction: column;
   gap: 2px;

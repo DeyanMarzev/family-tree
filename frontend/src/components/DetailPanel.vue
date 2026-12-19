@@ -63,16 +63,37 @@
           />
         </div>
 
-        <!-- Dates -->
+        <!-- Birth -->
         <div class="panel-section">
-          <div class="panel-section-title">{{ $t('panel.dob') }}</div>
+          <div class="panel-section-title">{{ $t('panel.birth') }}</div>
+          <div class="detail-field">
+            <label>{{ $t('panel.dob') }}</label>
+            <DateInput
+              v-if="auth.canEdit"
+              :model-value="draft.dob || ''"
+              @update:modelValue="v => { draft.dob = v; dirty = true }"
+              @invalid="v => (dateInvalid.dob = v)"
+            />
+            <div v-else class="field-value">{{ formatDate(draft.dob, t, locale) || $t('panel.noValue') }}</div>
+          </div>
           <DetailField
-            :label="$t('panel.dob')"
-            v-model="draft.dob"
-            type="date"
+            :label="$t('panel.placeOfBirth')"
+            v-model="draft.placeOfBirth"
             :can-edit="auth.canEdit"
             @update:modelValue="dirty = true"
           />
+          <DetailField
+            v-if="auth.canEdit || draft.birthSource"
+            :label="$t('panel.birthSource')"
+            v-model="draft.birthSource"
+            :can-edit="auth.canEdit"
+            @update:modelValue="dirty = true"
+          />
+        </div>
+
+        <!-- Death -->
+        <div class="panel-section">
+          <div class="panel-section-title">{{ $t('panel.death') }}</div>
           <DetailField
             :label="$t('panel.deceased')"
             v-model="draft.deceased"
@@ -81,25 +102,37 @@
             :can-edit="auth.canEdit"
             @update:modelValue="onDeceasedChange"
           />
-          <DetailField
-            v-if="draft.deceased"
-            :label="$t('panel.dod')"
-            v-model="draft.dod"
-            type="date"
-            :can-edit="auth.canEdit"
-            @update:modelValue="dirty = true"
-          />
+          <template v-if="draft.deceased">
+            <div class="detail-field">
+              <label>{{ $t('panel.dod') }}</label>
+              <DateInput
+                v-if="auth.canEdit"
+                :model-value="draft.dod || ''"
+                @update:modelValue="v => { draft.dod = v; dirty = true }"
+                @invalid="v => (dateInvalid.dod = v)"
+              />
+              <div v-else class="field-value">{{ formatDate(draft.dod, t, locale) || $t('panel.noValue') }}</div>
+            </div>
+            <div v-if="deathBeforeBirth" class="field-error">{{ $t('dates.deathBeforeBirth') }}</div>
+            <DetailField
+              :label="$t('panel.placeOfDeath')"
+              v-model="draft.placeOfDeath"
+              :can-edit="auth.canEdit"
+              @update:modelValue="dirty = true"
+            />
+            <DetailField
+              v-if="auth.canEdit || draft.deathSource"
+              :label="$t('panel.deathSource')"
+              v-model="draft.deathSource"
+              :can-edit="auth.canEdit"
+              @update:modelValue="dirty = true"
+            />
+          </template>
         </div>
 
-        <!-- Location -->
+        <!-- Residence -->
         <div class="panel-section">
-          <div class="panel-section-title">{{ $t('panel.placeOfBirth') }}</div>
-          <DetailField
-            :label="$t('panel.placeOfBirth')"
-            v-model="draft.placeOfBirth"
-            :can-edit="auth.canEdit"
-            @update:modelValue="dirty = true"
-          />
+          <div class="panel-section-title">{{ $t('panel.placeOfResidence') }}</div>
           <DetailField
             :label="$t('panel.placeOfResidence')"
             v-model="draft.placeOfResidence"
@@ -134,9 +167,10 @@
           <div class="panel-rel-row">
             <span class="panel-rel-label">{{ $t('panel.father') }}</span>
             <div class="person-links-list">
-              <span v-for="id in fatherIds" :key="id" class="person-link-wrap">
-                <PersonLink :person-id="id" @navigate="emit('navigate', $event)" />
-                <button v-if="auth.isAdmin" class="unlink-btn" :title="$t('panel.removeLink')" @click="unlinkPerson(id, 'parent')">×</button>
+              <span v-for="rel in fatherLinks" :key="rel.id" class="person-link-wrap">
+                <PersonLink :person-id="rel.personA" @navigate="emit('navigate', $event)" />
+                <ParentTypeTag :rel="rel" :can-edit="auth.canEdit" @error="saveError = $event" />
+                <button v-if="auth.isAdmin" class="unlink-btn" :title="$t('panel.removeLink')" @click="unlinkPerson(rel.personA, 'parent')">×</button>
               </span>
               <button v-if="auth.canEdit" class="btn btn-ghost btn-sm" @click="linkPerson('father')">+ {{ $t('panel.linkPerson') }}</button>
             </div>
@@ -145,9 +179,10 @@
           <div class="panel-rel-row">
             <span class="panel-rel-label">{{ $t('panel.mother') }}</span>
             <div class="person-links-list">
-              <span v-for="id in motherIds" :key="id" class="person-link-wrap">
-                <PersonLink :person-id="id" @navigate="emit('navigate', $event)" />
-                <button v-if="auth.isAdmin" class="unlink-btn" :title="$t('panel.removeLink')" @click="unlinkPerson(id, 'parent')">×</button>
+              <span v-for="rel in motherLinks" :key="rel.id" class="person-link-wrap">
+                <PersonLink :person-id="rel.personA" @navigate="emit('navigate', $event)" />
+                <ParentTypeTag :rel="rel" :can-edit="auth.canEdit" @error="saveError = $event" />
+                <button v-if="auth.isAdmin" class="unlink-btn" :title="$t('panel.removeLink')" @click="unlinkPerson(rel.personA, 'parent')">×</button>
               </span>
               <button v-if="auth.canEdit" class="btn btn-ghost btn-sm" @click="linkPerson('mother')">+ {{ $t('panel.linkPerson') }}</button>
             </div>
@@ -174,6 +209,7 @@
             <div class="person-links-list">
               <span v-for="id in childIds" :key="id" class="person-link-wrap">
                 <PersonLink :person-id="id" @navigate="emit('navigate', $event)" />
+                <span v-if="childType(id)" class="link-type">({{ $t(`parentTypes.child.${childType(id)}`) }})</span>
                 <button v-if="auth.isAdmin" class="unlink-btn" :title="$t('panel.removeLink')" @click="unlinkPerson(id, 'child')">×</button>
               </span>
               <button v-if="auth.canEdit" class="btn btn-ghost btn-sm" @click="linkPerson('child')">+ {{ $t('panel.linkPerson') }}</button>
@@ -191,6 +227,12 @@
               />
             </div>
           </div>
+        </div>
+
+        <!-- Events -->
+        <div class="panel-section">
+          <div class="panel-section-title">{{ $t('events.title') }}</div>
+          <EventList :person="person" :can-edit="auth.canEdit" />
         </div>
 
         <!-- Notes -->
@@ -268,6 +310,10 @@ import { useFamilyStore } from '@/stores/family'
 import DetailField from './DetailField.vue'
 import PersonLink from './PersonLink.vue'
 import PartnerDetails from './PartnerDetails.vue'
+import ParentTypeTag from './ParentTypeTag.vue'
+import EventList from './EventList.vue'
+import DateInput from './DateInput.vue'
+import { formatDate, endsBeforeStart } from '@/utils/dates'
 import PhotoGallery from './PhotoGallery.vue'
 import AuditHistory from './AuditHistory.vue'
 import { photoSrc } from '@/services/photoAccess'
@@ -280,7 +326,7 @@ const emit = defineEmits(['navigate'])
 const ui = useUiStore()
 const auth = useAuthStore()
 const family = useFamilyStore()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 const person = computed(() => {
   if (!ui.selectedPersonId) return null
@@ -311,7 +357,14 @@ const coordsMapUrl = computed(() => (coordsParsed.value ? mapUrl(coordsParsed.va
 const editingNotes = ref(false)
 const notesHtml = computed(() => renderMarkdown(draft.value.notes || ''))
 
-const canSave = computed(() => (dirty.value || !!profilePhotoDraft.value) && !coordsInvalid.value)
+// DateInput reports fields that don't make a date yet (e.g. a day without a month)
+const dateInvalid = ref({ dob: false, dod: false })
+const deathBeforeBirth = computed(() => draft.value.deceased && endsBeforeStart(draft.value.dob, draft.value.dod))
+
+const canSave = computed(() =>
+  (dirty.value || !!profilePhotoDraft.value) && !coordsInvalid.value &&
+  !dateInvalid.value.dob && !(draft.value.deceased && dateInvalid.value.dod) && !deathBeforeBirth.value
+)
 const saveError = ref('')
 
 // The person as they were when this edit started. Saving sends only the
@@ -325,6 +378,7 @@ const panelConflict = ref('')
 const EDIT_KEYS = [
   'firstName', 'middleName', 'lastName', 'displayName', 'gender', 'dob', 'dod',
   'deceased', 'placeOfBirth', 'placeOfResidence', 'notes',
+  'placeOfDeath', 'birthSource', 'deathSource',
 ]
 const sameValue = (a, b) => (a ?? '') === (b ?? '') || (a === false && !b) || (b === false && !a)
 
@@ -395,19 +449,18 @@ const genderOptions = computed(() => [
   { value: 'unknown', label: t('gender.unknown') },
 ])
 
-// Relationship IDs
-const fatherIds = computed(() =>
-  family.getParents(ui.selectedPersonId).filter(id => {
-    const p = family.persons.get(id)
-    return p?.gender === 'male'
-  })
+// Parent links (with their type: birth, adoptive, step, foster)
+const fatherLinks = computed(() =>
+  family.getParentLinks(ui.selectedPersonId).filter(r => family.persons.get(r.personA)?.gender === 'male')
 )
-const motherIds = computed(() =>
-  family.getParents(ui.selectedPersonId).filter(id => {
-    const p = family.persons.get(id)
-    return p?.gender !== 'male'
-  })
+const motherLinks = computed(() =>
+  family.getParentLinks(ui.selectedPersonId).filter(r => family.persons.get(r.personA)?.gender !== 'male')
 )
+// "adoptive" etc. for a child of this person; '' for a birth child
+function childType(childId) {
+  const rel = family.getParentLinks(childId).find(r => r.personA === ui.selectedPersonId)
+  return rel && rel.parentType && rel.parentType !== 'birth' ? rel.parentType : ''
+}
 // Partner relationships (not just ids): each shows its status and dates
 const partnerRels = computed(() => family.relationships.filter(r =>
   r.type === 'partner' && (r.personA === ui.selectedPersonId || r.personB === ui.selectedPersonId)
@@ -420,7 +473,11 @@ const siblingIds = computed(() => family.getSiblings(ui.selectedPersonId))
 
 function onDeceasedChange(val) {
   draft.value.deceased = val
-  if (!val) draft.value.dod = null
+  if (!val) {
+    draft.value.dod = null
+    draft.value.placeOfDeath = ''
+    draft.value.deathSource = ''
+  }
   dirty.value = true
 }
 
@@ -719,6 +776,11 @@ async function unlinkPerson(relatedId, role) {
   margin-top: 4px;
   font-size: 12px;
   color: var(--accent);
+}
+
+.link-type {
+  font-size: 11px;
+  color: var(--text-muted);
 }
 
 .panel-conflict {

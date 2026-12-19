@@ -18,6 +18,7 @@ from middleware.auth_middleware import CurrentUser, require_roles
 from routers.layouts import PositionEntry, canonical_admin_id, write_positions
 from routers.persons import PersonCreate, PersonUpdate
 from routers.relationships import RelationshipCreate, RelationshipUpdate
+from routers.events import EventCreate, EventUpdate
 from services import tree_service
 from services.photo_service import delete_all_person_photos
 
@@ -60,10 +61,29 @@ class DeleteRelationshipOp(BaseModel):
     id: str
 
 
+class CreateEventOp(BaseModel):
+    op: Literal["createEvent"]
+    id: str
+    data: EventCreate
+
+
+class UpdateEventOp(BaseModel):
+    op: Literal["updateEvent"]
+    id: str
+    data: EventUpdate
+    base: Optional[Dict[str, Any]] = None
+
+
+class DeleteEventOp(BaseModel):
+    op: Literal["deleteEvent"]
+    id: str
+
+
 Operation = Annotated[
     Union[
         CreatePersonOp, UpdatePersonOp, DeletePersonOp,
         CreateRelationshipOp, UpdateRelationshipOp, DeleteRelationshipOp,
+        CreateEventOp, UpdateEventOp, DeleteEventOp,
     ],
     Field(discriminator="op"),
 ]
@@ -99,6 +119,14 @@ def _describe(db, op) -> str:
         if row:
             return f"edit link {_person_name(db, row['person_a'])} – {_person_name(db, row['person_b'])}"
         return "edit link"
+    if isinstance(op, CreateEventOp):
+        return f"add {op.data.type} for {_person_name(db, op.data.personId)}"
+    if isinstance(op, (UpdateEventOp, DeleteEventOp)):
+        row = db.execute("SELECT person_id, type FROM person_events WHERE id = ?", (op.id,)).fetchone()
+        verb = "edit" if isinstance(op, UpdateEventOp) else "remove"
+        if row:
+            return f"{verb} {row['type']} for {_person_name(db, row['person_id'])}"
+        return f"{verb} event"
     return "remove link"
 
 
@@ -117,6 +145,14 @@ def _apply(db, user: CurrentUser, op) -> None:
         tree_service.update_relationship(db, op.id, fields, op.base)
     elif isinstance(op, DeleteRelationshipOp):
         tree_service.delete_relationship(db, op.id)
+    elif isinstance(op, CreateEventOp):
+        data = op.data.model_dump()
+        tree_service.create_event(db, user.id, data.pop("personId"), data, event_id=op.id)
+    elif isinstance(op, UpdateEventOp):
+        fields = {f: getattr(op.data, f) for f in op.data.model_fields_set}
+        tree_service.update_event(db, user.id, op.id, fields, op.base)
+    elif isinstance(op, DeleteEventOp):
+        tree_service.delete_event(db, user.id, op.id)
 
 
 @router.post("")

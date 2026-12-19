@@ -1,6 +1,7 @@
 // Card renderer — new portrait-style design with large circle photo
 
 import { photoSrc } from '@/services/photoAccess'
+import { shortYear } from '@/utils/dates'
 
 export const CARD_W = 120
 export const CARD_H = 165
@@ -117,8 +118,8 @@ export function drawCard(ctx, person, pos, colors, scale, isSelected) {
   ctx.fillText(truncate(ctx, displayName, w - 10), x + w / 2, y + 112)
 
   // --- Years ---
-  const born = person.dob ? new Date(person.dob).getFullYear() : '?'
-  const died = person.deceased && person.dod ? new Date(person.dod).getFullYear() : (person.deceased ? '†' : '')
+  const born = shortYear(person.dob) || '?'
+  const died = person.deceased ? (shortYear(person.dod) || '†') : ''
   const yearStr = died ? `${born} – ${died}` : `* ${born}`
   ctx.font = `10px sans-serif`
   ctx.fillStyle = colors.cardSubtext

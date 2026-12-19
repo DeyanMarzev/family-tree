@@ -18,6 +18,7 @@ def record_changes(
         "first_name", "second_name", "third_name", "display_name", "dob", "dod",
         "place_of_birth", "current_residence", "coordinates_lat",
         "coordinates_lng", "photo_url", "gender", "notes", "deceased",
+        "place_of_death", "birth_source", "death_source",
     )
     now = datetime.now(timezone.utc).isoformat()
     for field in tracked:
@@ -32,6 +33,20 @@ def record_changes(
                 """,
                 (uuid.uuid4().hex, person_id, user_id, now, field, old_val, new_val),
             )
+
+
+def record_event_change(
+    conn: sqlite3.Connection, person_id: str, user_id: str, old: str | None, new: str | None,
+) -> None:
+    """An event was added (old None), changed, or removed (new None)."""
+    conn.execute(
+        """
+        INSERT INTO modification_history
+            (id, person_id, user_id, timestamp, field, old_value, new_value)
+        VALUES (?, ?, ?, ?, 'event', ?, ?)
+        """,
+        (uuid.uuid4().hex, person_id, user_id, datetime.now(timezone.utc).isoformat(), old, new),
+    )
 
 
 def person_history(conn: sqlite3.Connection, person_id: str) -> list[dict]:

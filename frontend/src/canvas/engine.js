@@ -2,6 +2,7 @@
 
 import { drawCard, CARD_W, CARD_H, setImageLoadCallback } from './cardRenderer.js'
 import { drawConnections, computeHiddenPersonIds } from './connectionRenderer.js'
+import { dateYear } from '@/utils/dates'
 
 const MIN_SCALE = 0.1
 const MAX_SCALE = 4.0
@@ -230,10 +231,8 @@ function computeBaseY(positions) {
   const birthYears = new Map()
   for (const person of familyStore.persons.values()) {
     if (!positions.has(person.id)) continue
-    if (person.dob) {
-      const yr = new Date(person.dob).getFullYear()
-      if (!isNaN(yr)) birthYears.set(person.id, yr)
-    }
+    const yr = dateYear(person.dob)
+    if (yr != null) birthYears.set(person.id, yr)
   }
 
   const years = Array.from(birthYears.values())
@@ -409,7 +408,7 @@ function isHiddenByPersonCollapse(personId, collapsed, memo = new Map()) {
 function drawTimelineRuler(ctx, cssW, cssH) {
   if (!familyStore) return
   const years = Array.from(familyStore.persons.values())
-    .map(p => p.dob ? new Date(p.dob).getFullYear() : null)
+    .map(p => dateYear(p.dob))
     .filter(Boolean)
   if (years.length === 0) return
 

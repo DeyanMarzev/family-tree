@@ -136,5 +136,6 @@ def delete_user(user_id: str, current: CurrentUser = _admin):
         # ON DELETE, so hand the user's records to the admin doing the delete.
         db.execute("UPDATE persons SET added_by = ? WHERE added_by = ?", (current.id, user_id))
         db.execute("UPDATE relationships SET added_by = ? WHERE added_by = ?", (current.id, user_id))
+        db.execute("UPDATE person_events SET added_by = ? WHERE added_by = ?", (current.id, user_id))
         db.execute("UPDATE modification_history SET user_id = ? WHERE user_id = ?", (current.id, user_id))
         db.execute("DELETE FROM users WHERE id = ?", (user_id,))

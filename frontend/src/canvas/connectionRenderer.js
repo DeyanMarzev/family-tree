@@ -77,6 +77,14 @@ export function drawConnections(ctx, relationships, positions, colors, scale, co
     partnersOf.get(rel.personB).push(rel.personA)
   }
 
+  // Adoptive, step and foster parents are drawn with dashed lines
+  const nonBirth = new Set(
+    rels.filter(r => r.type === 'parent-child' && r.parentType && r.parentType !== 'birth')
+      .map(r => `${r.personA}→${r.personB}`)
+  )
+  const isDashed = (parentId, childId) => nonBirth.has(`${parentId}→${childId}`)
+  const DASH = [7 / scale, 5 / scale]
+
   // Engine pre-computes the hidden set so connections can draw on top of cards
   // without hiding their content. Fall back to computing here if the caller did not.
   const hiddenPersonIds = precomputedHiddenIds
@@ -109,7 +117,11 @@ export function drawConnections(ctx, relationships, positions, colors, scale, co
     const isCollapsed = collapsedCouplesSet?.has(coupleKey) ?? false
 
     const aKids = new Set(childrenOf.get(a) || [])
-    const sharedChildren = (childrenOf.get(b) || []).filter(c => aKids.has(c))
+    // A child drops from the couple's midpoint only when both are the same
+    // kind of parent (e.g. birth mother + stepfather are drawn separately)
+    const sharedChildren = (childrenOf.get(b) || []).filter(c =>
+      aKids.has(c) && isDashed(a, c) === isDashed(b, c)
+    )
 
     for (const cid of sharedChildren) {
       handledParentChild.add(`${a}→${cid}`)
@@ -124,7 +136,7 @@ export function drawConnections(ctx, relationships, positions, colors, scale, co
       for (const id of visible) {
         const pos = positions.get(id)
         if (!pos) continue
-        childPosList.push({ id, pos })
+        childPosList.push({ id, pos, dashed: isDashed(a, id) })
         if (pos.y < minChildY) minChildY = pos.y
       }
       if (childPosList.length > 0) {
@@ -214,7 +226,7 @@ export function drawConnections(ctx, relationships, positions, colors, scale, co
     ctx.save()
     ctx.strokeStyle = colors.parentChildLine
     ctx.lineWidth = 2 / scale
-    ctx.setLineDash([])
+    ctx.setLineDash(childPosList.every(c => c.dashed) ? DASH : [])
 
     // Vertical drop from couple midpoint to barY (start below toggle circle)
     ctx.beginPath()
@@ -233,8 +245,9 @@ export function drawConnections(ctx, relationships, positions, colors, scale, co
     }
 
     // Vertical drop to each child
-    for (const { pos } of childPosList) {
+    for (const { pos, dashed } of childPosList) {
       const cx = pos.x + CARD_W / 2
+      ctx.setLineDash(dashed ? DASH : [])
       ctx.beginPath()
       ctx.moveTo(cx, barY)
       ctx.lineTo(cx, pos.y)
@@ -256,7 +269,7 @@ export function drawConnections(ctx, relationships, positions, colors, scale, co
     const childPos  = positions.get(rel.personB)
     if (!parentPos || !childPos) continue
     if (!childToParents.has(rel.personB)) childToParents.set(rel.personB, [])
-    childToParents.get(rel.personB).push({ parentId: rel.personA, parentPos })
+    childToParents.get(rel.personB).push({ parentId: rel.personA, parentPos, dashed: isDashed(rel.personA, rel.personB) })
   }
 
   const placedSingleBars = []
@@ -272,7 +285,8 @@ export function drawConnections(ctx, relationships, positions, colors, scale, co
 
     if (parents.length === 1) {
       // One parent → orthogonal L-shaped route (no diagonal lines)
-      const { parentPos } = parents[0]
+      const { parentPos, dashed } = parents[0]
+      ctx.setLineDash(dashed ? DASH : [])
       const px = parentPos.x + CARD_W / 2
       const cx = childPos.x + CARD_W / 2
       const parentBottom = parentPos.y + CARD_H
@@ -303,14 +317,17 @@ export function drawConnections(ctx, relationships, positions, colors, scale, co
       }
       placedSingleBars.push({ x1: barMinX, x2: barMaxX, barY })
 
-      for (const { parentPos } of parents) {
+      for (const { parentPos, dashed } of parents) {
         const px = parentPos.x + CARD_W / 2
+        ctx.setLineDash(dashed ? DASH : [])
         ctx.beginPath()
         ctx.moveTo(px, parentPos.y + CARD_H)
         ctx.lineTo(px, barY)
         ctx.stroke()
       }
 
+      // The shared part is solid if any of these is a birth parent
+      ctx.setLineDash(parents.every(p => p.dashed) ? DASH : [])
       ctx.beginPath()
       ctx.moveTo(barMinX, barY)
       ctx.lineTo(barMaxX, barY)
