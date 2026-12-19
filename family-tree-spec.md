@@ -126,7 +126,7 @@ Import (admins) checks the whole file first (dates, types, birth-parent limit, l
 - Partners side by side with a line; children hang from the middle of the couple. Adoptive, step and foster links are dashed.
 - The **−/+** circle on a couple's line collapses their descendants (per user).
 - Pan by dragging, zoom with the wheel or pinch (10%–400%), **Fit all**. Click a card to open the detail panel.
-- **Timeline**: lines by birth year; cards line up by birth year.
+- Cards sit at a height set by their birth year (partners share one), plus however far they've been dragged up or down. The year lines that could be drawn across the tree are switched off; their toolbar button was removed in Dec 2026.
 - **Arranging (admins)**: turn off 🔒, then drag cards; Alt+drag moves a branch; Ctrl stops snapping; undo/redo.
 - **Auto-arrange** (`canvas/layout.js`) places couples side by side and children one row lower, centred under their birth parents. New cards without a saved position go there, and right-click → reset position / reset branch moves cards back to it.
 - Right-click menu: add father / mother / partner / child, link existing people, reset positions, delete.

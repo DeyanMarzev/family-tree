@@ -8,8 +8,11 @@ export const useUiStore = defineStore('ui', () => {
   const selectedPersonIds = ref(new Set())
   const panelOpen = ref(false)
   const zoomLevel = ref(1)
-  // Birth-year lines across the canvas (toolbar button), remembered per browser
-  const showTimeline = ref(localStorage.getItem('showTimeline') === '1')
+  // Birth-year lines across the canvas. Off: the toolbar button was removed
+  // (Dec 2026), and a browser that had it on is switched off here.
+  // Cards still sit at their birth-year height either way.
+  const showTimeline = ref(false)
+  localStorage.removeItem('showTimeline')
   // Arrange mode: cards can be dragged (admins/editors only — enforced by callers)
   const arrangeMode = ref(false)
   // Error from the admin's Save (shown under the toolbar until dismissed)
@@ -37,7 +40,6 @@ export const useUiStore = defineStore('ui', () => {
 
   function toggleTimeline() {
     showTimeline.value = !showTimeline.value
-    localStorage.setItem('showTimeline', showTimeline.value ? '1' : '0')
   }
 
   function setLocale(l) {
