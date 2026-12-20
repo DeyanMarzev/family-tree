@@ -14,6 +14,9 @@
         <button class="ctx-item" @click="action('focus')">
           👪 {{ $t('focus.showOnly') }}
         </button>
+        <button class="ctx-item" @click="action('relate')">
+          🔗 {{ pairSelected ? $t('relation.menuPair') : $t('relation.menu') }}
+        </button>
         <template v-if="auth.canEdit">
           <button class="ctx-item" @click="action('addFather')">
             👨 {{ $t('contextMenu.addFather') }}
@@ -105,6 +108,10 @@ watch(() => [ui.contextMenu.visible, ui.contextMenu.x, ui.contextMenu.y], async 
     y: Math.max(margin, Math.min(ui.contextMenu.y, window.innerHeight - el.offsetHeight - margin)),
   }
 }, { immediate: true })
+
+// Two cards selected and one of them right-clicked: ask about those two
+const pairSelected = computed(() =>
+  ui.selectedPersonIds.size === 2 && ui.selectedPersonIds.has(personId.value))
 
 const isCollapsed = computed(() => {
   if (!personId.value) return false

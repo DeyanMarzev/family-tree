@@ -79,6 +79,8 @@ function getRowLayout() {
       if (!lastFocus.members.has(id) && !added.has(id)) hidden.add(id)
     }
   }
+  // "How are we related?": everyone on the chain is shown, even if folded away
+  for (const id of uiStore?.relationPath || []) hidden.delete(id)
   lastRowLayout = withoutHidden(withOffsets(rowCache, layoutStore?.getRowOffsets()), hidden)
   return lastRowLayout
 }
@@ -277,9 +279,13 @@ function renderRows(positions, collapsedCouplesSet) {
   const layout = lastRowLayout || getRowLayout()
   hiddenPersonIds = new Set()
   const selected = uiStore?.selectedPersonIds
-  const lineage = selected?.size === 1 && positions.has(uiStore.selectedPersonId)
-    ? lineageOf(uiStore.selectedPersonId, familyStore.relationships)
-    : null
+  // "How are we related?" lights up the chain between the two people instead
+  const relation = uiStore?.relationPath?.length ? uiStore.relation : null
+  const lineage = relation
+    ? new Set(uiStore.relationPath)
+    : selected?.size === 1 && positions.has(uiStore.selectedPersonId)
+      ? lineageOf(uiStore.selectedPersonId, familyStore.relationships)
+      : null
   const result = drawRowConnections(ctx, layout, familyStore.relationships, colors, transform.scale, collapsedCouplesSet, lineage)
   coupleToggleAreas = result.coupleToggleAreas
   lastVisibleIds = new Set()
@@ -287,7 +293,9 @@ function renderRows(positions, collapsedCouplesSet) {
     const person = familyStore.persons.get(id)
     if (!person) continue
     lastVisibleIds.add(id)
-    const isSelected = uiStore?.selectedPersonId === id || selected?.has(id)
+    const isSelected = relation
+      ? id === relation.a || id === relation.b
+      : uiStore?.selectedPersonId === id || selected?.has(id) || uiStore?.relationPickFrom === id
     drawCompactCard(ctx, person, pos, colors, transform.scale, isSelected,
       !!lineage && !lineage.has(id), ROW_CARD_W, ROW_CARD_H)
   }
@@ -651,12 +659,15 @@ export function zoomOut() {
   zoomToward(cssW / 2, cssH / 2, Math.max(transform.scale / 1.2, MIN_SCALE))
 }
 
-export function fitAll() {
+// Fit the whole tree on screen — or, given ids, just those people (leaving
+// room at the top for the bar that floats there).
+export function fitAll(onlyIds = null) {
   if (!canvas || !familyStore || !layoutStore || !uiStore) return
   // Use effective positions (timeline-adjusted Y) so the fit is accurate.
   const effectivePositions = getEffectivePositions()
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
   for (const person of familyStore.persons.values()) {
+    if (onlyIds && !onlyIds.has(person.id)) continue
     const p = effectivePositions.get(person.id)
     if (!p) continue
     minX = Math.min(minX, p.x); minY = Math.min(minY, p.y)
@@ -669,8 +680,9 @@ export function fitAll() {
   const panelW = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--panel-width')) || 0
   const panelShowing = uiStore.panelOpen && familyStore.persons.has(uiStore.selectedPersonId)
   const left = panelShowing && canvas.clientWidth > 767 ? panelW : 0
+  const top = onlyIds ? 90 : 0
   const cssW = canvas.clientWidth - left
-  const cssH = canvas.clientHeight
+  const cssH = canvas.clientHeight - top
   // Never beyond 100%: a small tree (or one focused family) stays card-sized
   const newScale = Math.min(
     (cssW - margin * 2) / (maxX - minX),
@@ -680,7 +692,7 @@ export function fitAll() {
   // Centre the tree in whichever direction it doesn't fill
   transform.scale = newScale
   transform.x = left + (cssW - (maxX - minX) * newScale) / 2 - minX * newScale
-  transform.y = (cssH - (maxY - minY) * newScale) / 2 - minY * newScale
+  transform.y = top + (cssH - (maxY - minY) * newScale) / 2 - minY * newScale
   emitZoomIfChanged()
   markDirty()
 }
@@ -761,6 +773,14 @@ function handleDown(sx, sy, shiftKey, isTouchHighlightOnly, altKey = false) {
 
   if (hit?.type === 'card') {
     const personId = hit.personId
+    // Choosing the second person for "How are we related?"
+    const pickFrom = uiStore?.relationPickFrom
+    if (pickFrom && personId !== pickFrom) {
+      uiStore.setRelation(pickFrom, personId)
+      startPan(sx, sy)
+      markDirty()
+      return
+    }
     // Cards can be moved in arrange mode, by admins and editors
     const canDrag = !!uiStore?.arrangeMode && (authStore?.canEdit ?? false)
     const selected = uiStore?.selectedPersonIds
@@ -921,6 +941,15 @@ function onPointerDown(e) {
           longPressStart = { x: e.clientX, y: e.clientY, personId }
           longPressTimer = setTimeout(fireLongPress, LONG_PRESS_MS)
         }
+      }
+    } else if (e.button === 2) {
+      // Right-click only opens the menu: a card outside the selection becomes
+      // the selection (without opening the panel), and a multi-selection that
+      // includes it is kept, so the menu can act on all of them.
+      const hit = hitTest(sx, sy)
+      if (hit?.type === 'card' && !uiStore?.selectedPersonIds?.has(hit.personId)) {
+        uiStore?.highlightPerson(hit.personId)
+        markDirty()
       }
     } else {
       onMouseDown({ button: 0, clientX: e.clientX, clientY: e.clientY, shiftKey: e.shiftKey, altKey: e.altKey })

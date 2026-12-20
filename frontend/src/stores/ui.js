@@ -121,6 +121,29 @@ export const useUiStore = defineStore('ui', () => {
     focusAdded.value = new Set([...focusAdded.value, id])
   }
 
+  // "How are we related?": first the person it starts from is picked
+  // (relationPickFrom), then the second; relation holds the pair shown.
+  const relationPickFrom = ref(null)
+  const relation = ref(null)   // { a, b }
+  const relationPath = ref([]) // the people linking them, for the canvas
+  function startRelationPick(id) {
+    relation.value = null
+    relationPickFrom.value = id || null
+  }
+  function setRelation(a, b) {
+    relationPickFrom.value = null
+    relation.value = a && b ? { a, b } : null
+    if (!relation.value) relationPath.value = []
+  }
+  function swapRelation() {
+    if (relation.value) relation.value = { a: relation.value.b, b: relation.value.a }
+  }
+  function clearRelation() {
+    relationPickFrom.value = null
+    relation.value = null
+    relationPath.value = []
+  }
+
   function clearSelection() {
     selectedPersonId.value = null
     selectedPersonIds.value = new Set()
@@ -174,6 +197,13 @@ export const useUiStore = defineStore('ui', () => {
     setFocus,
     clearFocus,
     keepInFocus,
+    relationPickFrom,
+    relation,
+    relationPath,
+    startRelationPick,
+    setRelation,
+    swapRelation,
+    clearRelation,
     saveError,
     setArrangeMode,
     toggleArrangeMode,

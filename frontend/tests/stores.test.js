@@ -312,3 +312,23 @@ describe('focus', () => {
     expect(ui.focusAdded.size).toBe(0)
   })
 })
+
+describe('how are we related', () => {
+  it('picks the first person, then the second, and can swap or close', async () => {
+    freshStores('viewer')
+    const { useUiStore } = await import('@/stores/ui')
+    const ui = useUiStore()
+    ui.startRelationPick('p1')
+    expect(ui.relationPickFrom).toBe('p1')
+    expect(ui.relation).toBeNull()
+    ui.setRelation('p1', 'p2')
+    expect(ui.relationPickFrom).toBeNull()
+    expect(ui.relation).toEqual({ a: 'p1', b: 'p2' })
+    ui.swapRelation()
+    expect(ui.relation).toEqual({ a: 'p2', b: 'p1' })
+    ui.relationPath = ['p2', 'p1']
+    ui.clearRelation()
+    expect(ui.relation).toBeNull()
+    expect(ui.relationPath).toEqual([])
+  })
+})

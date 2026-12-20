@@ -26,10 +26,33 @@
       <!-- Detail panel -->
       <DetailPanel @navigate="onNavigate" />
 
-      <!-- Focus: only one family is shown -->
-      <div v-if="focusPerson" class="focus-bar" :class="{ 'beside-panel': panelShowing }" role="status">
-        <span>{{ $t('focus.showing', { name: displayName(focusPerson) }) }}</span>
-        <button class="btn btn-ghost btn-sm" @click="ui.clearFocus()">{{ $t('focus.showAll') }}</button>
+      <!-- Bars floating over the top of the tree -->
+      <div
+        v-if="focusPerson || relationPickPerson || relationView"
+        class="float-bars"
+        :class="{ 'beside-panel': panelShowing }"
+      >
+        <!-- How are we related?: choosing the second person -->
+        <div v-if="relationPickPerson" class="float-bar" role="status">
+          <span>{{ $t('relation.pick', { name: displayName(relationPickPerson) }) }}</span>
+          <button class="btn btn-ghost btn-sm" @click="ui.clearRelation()">{{ $t('relation.cancel') }}</button>
+        </div>
+        <!-- How are we related?: the answer -->
+        <div v-else-if="relationView" class="float-bar relation-bar" role="status">
+          <div class="relation-text">
+            <strong>{{ relationView.text }}</strong>
+            <span v-if="relationView.chain.length > 2" class="relation-chain" :title="$t('relation.chain')">
+              {{ relationView.chain.join(' → ') }}
+            </span>
+          </div>
+          <button class="bar-icon-btn" @click="ui.swapRelation()" :title="$t('relation.swap')">⇄</button>
+          <button class="bar-icon-btn" @click="ui.clearRelation()" :title="$t('relation.close')">✕</button>
+        </div>
+        <!-- Focus: only one family is shown -->
+        <div v-if="focusPerson" class="float-bar" role="status">
+          <span>{{ $t('focus.showing', { name: displayName(focusPerson) }) }}</span>
+          <button class="btn btn-ghost btn-sm" @click="ui.clearFocus()">{{ $t('focus.showAll') }}</button>
+        </div>
       </div>
 
       <!-- Canvas -->
@@ -60,6 +83,7 @@ import { isCardDragging, engineEvents } from '@/canvas/engine.js'
 import { displayName } from '@/canvas/cardRenderer.js'
 import { familyOf } from '@/canvas/rowLayout.js'
 import { autoArrange } from '@/canvas/layout.js'
+import { relate, describe } from '@/utils/kinship'
 
 import LoginScreen from '@/components/LoginScreen.vue'
 import AdminDialog from '@/components/AdminDialog.vue'
@@ -132,6 +156,10 @@ function onKeydown(e) {
   const el = e.target
   if (el instanceof HTMLElement &&
       (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))) return
+  if (e.key === 'Escape' && (ui.relation || ui.relationPickFrom)) {
+    ui.clearRelation()
+    return
+  }
   if (e.key === 'Escape' && !ui.arrangeMode && ui.focusPersonId) {
     ui.clearFocus()
     return
@@ -210,7 +238,38 @@ const focusPerson = computed(() => (ui.focusPersonId && family.persons.get(ui.fo
 // Their family stops showing if they are deleted
 watch(() => ui.focusPersonId && !focusPerson.value, gone => { if (gone) ui.clearFocus() })
 
+// How are we related?: the person being compared from while choosing the
+// second one, and then the answer with the chain of people between them
+const relationPickPerson = computed(() =>
+  (ui.relationPickFrom && family.persons.get(ui.relationPickFrom)) || null)
+const relationView = computed(() => {
+  const r = ui.relation
+  if (!r || !family.persons.has(r.a) || !family.persons.has(r.b)) return null
+  const result = relate(r.a, r.b, family.relationships)
+  return {
+    result,
+    text: describe(result, r.a, r.b, family.persons, displayName, locale.value),
+    chain: result.path.map(id => displayName(family.persons.get(id))),
+  }
+})
+watch(relationView, view => {
+  const path = view ? (view.result.path.length ? view.result.path : [ui.relation.a, ui.relation.b]) : []
+  // The same people again (an edit elsewhere, a language switch, swapping
+  // the two): leave the view where it is
+  const same = path.length === ui.relationPath.length && new Set(path).size === path.length &&
+    path.every(id => ui.relationPath.includes(id))
+  if (!same) ui.relationPath = path
+})
+// Someone in it was deleted
+watch(() => (ui.relation && !relationView.value) || (ui.relationPickFrom && !relationPickPerson.value),
+  gone => { if (gone) ui.clearRelation() })
+
 function onNavigate(personId) {
+  // Choosing the second person for "How are we related?" from search
+  if (ui.relationPickFrom && personId !== ui.relationPickFrom) {
+    ui.setRelation(ui.relationPickFrom, personId)
+    return
+  }
   // Someone outside the focused family: show everyone again
   if (ui.focusPersonId && !ui.focusAdded.has(personId) &&
       !familyOf(ui.focusPersonId, family.relationships).members.has(personId)) {
@@ -278,6 +337,16 @@ async function onContextMenuAction({ type, personId, x, y }) {
     case 'focus':
       ui.setFocus(personId)
       break
+    case 'relate': {
+      const selected = ui.selectedPersonIds
+      if (selected.size === 2 && selected.has(personId)) {
+        const other = [...selected].find(id => id !== personId)
+        ui.setRelation(other, personId)
+      } else {
+        ui.startRelationPick(personId)
+      }
+      break
+    }
     case 'delete':
       ui.showConfirm('deletePerson', async () => {
         await family.deletePerson(personId)
@@ -401,13 +470,23 @@ async function onLinkPersonSelected(selectedId) {
   position: relative;
 }
 
-/* Floats over the top of the tree, so the tree doesn't move */
-.focus-bar {
+/* Float over the top of the tree, so the tree doesn't move */
+.float-bars {
   position: absolute;
   top: 10px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 24px);
+  pointer-events: none;
+}
+
+.float-bar {
+  pointer-events: auto;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -418,23 +497,59 @@ async function onLinkPersonSelected(selectedId) {
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
   font-size: 13px;
   white-space: nowrap;
-  max-width: calc(100% - 24px);
+  max-width: 100%;
 }
 
-.focus-bar span {
+.float-bar span {
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+/* The answer can be a long sentence: it wraps */
+.relation-bar {
+  border-radius: 14px;
+  white-space: normal;
+  width: max-content;
+  max-width: min(640px, 100%);
+  gap: 6px;
+}
+.relation-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-right: 6px;
+}
+.relation-text strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+.relation-chain {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.bar-icon-btn {
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 15px;
+}
+.bar-icon-btn:hover {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+
 /* With the details panel open, centred over the tree beside it */
-.focus-bar.beside-panel {
+.float-bars.beside-panel {
   left: calc(var(--panel-width) + (100% - var(--panel-width)) / 2);
   max-width: calc(100% - var(--panel-width) - 24px);
 }
 
 /* On phones the panel covers the screen */
 @media (max-width: 767px) {
-  .focus-bar.beside-panel {
+  .float-bars.beside-panel {
     display: none;
   }
 }

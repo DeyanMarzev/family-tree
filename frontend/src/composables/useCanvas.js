@@ -99,6 +99,20 @@ export function useCanvas() {
     () => { if (initialized) engine.markDirty() }
   )
 
+  // "How are we related?": redraw while choosing, and show the whole chain
+  watch(
+    () => ui.relationPickFrom,
+    () => { if (initialized) engine.markDirty() }
+  )
+  watch(
+    () => ui.relationPath,
+    path => {
+      if (!initialized) return
+      engine.markDirty()
+      if (path.length) engine.fitAll(new Set(path))
+    }
+  )
+
   // Watch theme changes — refresh colors (refreshColors already marks dirty)
   watch(
     () => ui.theme,

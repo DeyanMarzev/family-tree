@@ -286,6 +286,16 @@
     },
     "historyLabel": "Event"
   },
+  "relation": {
+    "menu": "How are they related to…",
+    "menuPair": "How are these two related?",
+    "pick": "Tap the person to compare with {name}, or search by name",
+    "pickShort": "Choose the second person",
+    "cancel": "Cancel",
+    "swap": "Swap the two people",
+    "close": "Close",
+    "chain": "The link"
+  },
   "focus": {
     "showOnly": "Show only this family",
     "showOnlyHint": "Show only this person's family: their parents, grandparents, brothers and sisters, cousins and everyone's partners. The rest of the tree is hidden until you leave (Esc).",
