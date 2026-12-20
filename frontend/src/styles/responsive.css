@@ -38,4 +38,22 @@
   .toolbar-divider {
     display: none;
   }
+
+  /* The search box gives up width so every button (and the "⋯" menu)
+     stays on screen */
+  .app-toolbar {
+    padding: 0 8px;
+    gap: 2px;
+  }
+  .app-toolbar > div.search-bar {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .app-toolbar .search-bar .search-input {
+    width: 100%;
+    min-width: 0;
+  }
+  .toolbar-spacer {
+    display: none;
+  }
 }

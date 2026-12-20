@@ -1,6 +1,7 @@
 {
   "app": {
-    "title": "Family Tree"
+    "title": "Family Tree",
+    "noName": "No name yet"
   },
   "login": {
     "title": "Login",
@@ -21,6 +22,9 @@
     "importFile": "Import from File"
   },
   "toolbar": {
+    "more": "More",
+    "darkTheme": "Dark theme",
+    "lightTheme": "Light theme",
     "addPerson": "Add Person",
     "zoomIn": "Zoom In",
     "zoomOut": "Zoom Out",

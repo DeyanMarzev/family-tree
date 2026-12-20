@@ -40,6 +40,7 @@
 import { ref } from 'vue'
 import { useUiStore } from '@/stores/ui'
 import { shortYear } from '@/utils/dates'
+import { noName } from '@/utils/noName'
 import { useSearch } from '@/composables/useSearch'
 
 const emit = defineEmits(['select'])
@@ -64,7 +65,7 @@ function close() {
 }
 
 function getDisplayName(person) {
-  return person.displayName || [person.firstName, person.secondName, person.thirdName].filter(Boolean).join(' ') || 'Unknown'
+  return person.displayName || [person.firstName, person.secondName, person.thirdName].filter(Boolean).join(' ') || noName()
 }
 
 function getYears(person) {

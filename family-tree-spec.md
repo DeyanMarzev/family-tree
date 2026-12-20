@@ -142,7 +142,8 @@ The tree is shown in the **Rows** layout. The older **Free** layout is still in 
 - Cards sit at a height set by their birth year (partners share one), plus however far they've been dragged up or down. The year lines that could be drawn across the tree are switched off; their toolbar button was removed in Dec 2026.
 - **Arranging (admins and editors)**: turn off 🔒, then drag cards; Alt+drag moves a branch; Ctrl stops snapping; undo/redo.
 - **Auto-arrange** (`canvas/layout.js`) places couples side by side and children one row lower, centred under their birth parents. New cards without a saved position go there, and right-click → reset position / reset branch moves cards back to it.
-- Right-click menu: add father / mother / partner / child, link existing people, reset positions, delete. It moves up or left to stay on screen.
+- Right-click menu (on phones and tablets: hold a finger on a card or on empty canvas for half a second): add father / mother / partner / child, link existing people, reset positions, delete. It moves up or left to stay on screen, and its rows are finger-sized on touch screens.
+- A card without a name reads "Без име" / "No name yet". A newly added person opens in the detail panel with the cursor in the first-name field.
 
 ### 3.2 Detail panel
 
@@ -156,6 +157,7 @@ Names, gender, birth (date, place, source), death (deceased, date, place, source
 
 ### 3.4 Other
 
+- Toolbar: add person, search, zoom, 🔒, undo/redo, Save/Discard, and a **⋯** menu with the rest (who is logged in, theme, language, export, import, admin settings, log out). On phones the search box shrinks so everything stays on screen.
 - Search (toolbar): by first, second, third or display name; picking a result pans to the card.
 - Light/dark theme and Bulgarian/English, remembered in the browser.
 - Export (everyone) downloads the JSON file in 2.8.

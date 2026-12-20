@@ -71,6 +71,14 @@ export const useUiStore = defineStore('ui', () => {
     if (id) panelOpen.value = true
   }
 
+  // A card that was just created: open it with the first-name field ready
+  // to type into. DetailPanel focuses the field and clears the request.
+  const nameFieldFor = ref(null)
+  function openNewPerson(id) {
+    selectPerson(id)
+    nameFieldFor.value = id
+  }
+
   // Highlight (select) without opening the detail panel — used for touch single-tap
   function highlightPerson(id) {
     selectedPersonId.value = id
@@ -179,6 +187,8 @@ export const useUiStore = defineStore('ui', () => {
     setLocale,
     toggleLocale,
     selectPerson,
+    openNewPerson,
+    nameFieldFor,
     highlightPerson,
     toggleSelectPerson,
     setSelectedPersonIds,

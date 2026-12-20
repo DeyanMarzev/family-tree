@@ -46,5 +46,10 @@ canvas {
   width: 100%;
   height: 100%;
   touch-action: none;
+  /* Holding a finger on the canvas opens our menu, not the phone's own
+     text-selection or image callout */
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 </style>

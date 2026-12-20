@@ -8,6 +8,7 @@
 import { computed } from 'vue'
 import { useFamilyStore } from '@/stores/family'
 import { useUiStore } from '@/stores/ui'
+import { noName } from '@/utils/noName'
 
 const props = defineProps({
   personId: { type: String, required: true },
@@ -24,7 +25,7 @@ const displayName = computed(() => {
   if (!person.value) return props.personId
   return person.value.displayName ||
     [person.value.firstName, person.value.secondName, person.value.thirdName].filter(Boolean).join(' ') ||
-    'Unknown'
+    noName()
 })
 
 function navigate() {

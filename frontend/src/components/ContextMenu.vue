@@ -122,8 +122,10 @@ function onDocClick(e) {
   }
 }
 
-onMounted(() => document.addEventListener('mousedown', onDocClick, true))
-onUnmounted(() => document.removeEventListener('mousedown', onDocClick, true))
+// pointerdown (not mousedown) so a tap elsewhere closes it on touch screens,
+// and lifting the finger after a long-press doesn't.
+onMounted(() => document.addEventListener('pointerdown', onDocClick, true))
+onUnmounted(() => document.removeEventListener('pointerdown', onDocClick, true))
 </script>
 
 <style scoped>
@@ -135,8 +137,13 @@ onUnmounted(() => document.removeEventListener('mousedown', onDocClick, true))
   box-shadow: var(--context-menu-shadow);
   z-index: 500;
   min-width: 180px;
+  /* Its own width, not squeezed against the screen edge (it is moved back
+     on screen after measuring) */
+  width: max-content;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
   padding: 4px;
-  overflow: hidden;
 }
 
 .ctx-item {
@@ -171,5 +178,13 @@ onUnmounted(() => document.removeEventListener('mousedown', onDocClick, true))
   height: 1px;
   background: var(--border);
   margin: 4px 0;
+}
+
+/* Finger-sized rows on touch screens */
+@media (pointer: coarse) {
+  .ctx-item {
+    padding: 11px 14px;
+    font-size: 15px;
+  }
 }
 </style>

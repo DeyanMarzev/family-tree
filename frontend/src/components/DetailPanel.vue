@@ -36,6 +36,7 @@
         <div class="panel-section">
           <div class="panel-section-title">{{ $t('panel.firstName') }}</div>
           <DetailField
+            class="first-name-field"
             :label="$t('panel.firstName')"
             v-model="draft.firstName"
             :can-edit="auth.canEdit"
@@ -325,6 +326,7 @@ import AuditHistory from './AuditHistory.vue'
 import { photoSrc } from '@/services/photoAccess'
 import { parseCoordinates, formatCoordinates, mapUrl } from '@/utils/coordinates'
 import { renderMarkdown } from '@/utils/markdown'
+import { noName } from '@/utils/noName'
 import { apiFieldLabel, apiValueLabel } from '@/utils/fieldLabels'
 import { useChangesStore } from '@/stores/changes'
 
@@ -344,7 +346,7 @@ const displayName = computed(() => {
   if (!person.value) return ''
   return person.value.displayName ||
     [person.value.firstName, person.value.secondName, person.value.thirdName].filter(Boolean).join(' ') ||
-    'Unknown'
+    noName()
 })
 
 // Draft — editable copy
@@ -417,6 +419,20 @@ function rebaseDraft(fresh) {
     })
   }
 }
+
+// A card that was just added opens with its first-name field ready to type
+// into. Runs after the DOM update, so the field shows the new person's draft.
+watch([() => ui.nameFieldFor, person], ([id, p]) => {
+  if (!id || !p || p.id !== id) return
+  ui.nameFieldFor = null
+  if (!auth.canEdit) return
+  // After the click that added the person has finished: a "+" on the canvas
+  // adds on pointerdown, and the browser's mousedown that follows would take
+  // the focus straight back.
+  setTimeout(() => {
+    document.querySelector('.detail-panel .first-name-field input')?.focus({ preventScroll: true })
+  }, 0)
+}, { flush: 'post' })
 
 watch(person, (p, prev) => {
   if (!p) return

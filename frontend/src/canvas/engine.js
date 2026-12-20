@@ -99,6 +99,14 @@ let lastTapTime = 0
 let lastTapPersonId = null
 const DOUBLE_TAP_MS = 350
 
+// Long-press (touch): holding a finger still opens the same menu a right-click
+// does — phones have no right-click.
+const LONG_PRESS_MS = 500
+const LONG_PRESS_SLOP = 10   // px the finger may wander before it counts as a drag
+let longPressTimer = null
+let longPressStart = null
+let lastPointerType = 'mouse'
+
 // Cached each frame from connection renderer
 let coupleToggleAreas = []
 let addButtons = []    // "+" buttons while focusing (rowLayout.js addButtonsFor)
@@ -845,6 +853,9 @@ function onWheel(e) {
 
 function onContextMenu(e) {
   e.preventDefault()
+  // On touch screens the long-press timer opens the menu; some browsers also
+  // send their own contextmenu event for a long-press, which is ignored.
+  if (lastPointerType === 'touch') return
   const rect = canvas.getBoundingClientRect()
   const sx = e.clientX - rect.left
   const sy = e.clientY - rect.top
@@ -855,7 +866,36 @@ function onContextMenu(e) {
 
 // ---- Touch (Pointer Events) ----
 
+function cancelLongPress() {
+  if (longPressTimer) clearTimeout(longPressTimer)
+  longPressTimer = null
+  longPressStart = null
+}
+
+// The finger stayed put: drop any drag or pan the press started, put dragged
+// cards back, and open the menu for the card (or the empty canvas) under it.
+function fireLongPress() {
+  const start = longPressStart
+  cancelLongPress()
+  if (!start || pointers.size !== 1) return
+  if (isDraggingCard) {
+    for (const [id, entry] of dragMembers) layoutStore?.setEntrySilent(id, entry)
+    dragMembers = new Map()
+    dragAnchorId = null
+    snapGuides = []
+    isDraggingCard = false
+  }
+  isPanning = false
+  lastTapTime = 0; lastTapPersonId = null
+  if (start.personId) uiStore?.highlightPerson(start.personId)
+  try { navigator.vibrate?.(30) } catch { /* not supported */ }
+  engineEvents.emit('contextmenu', { personId: start.personId, x: start.x, y: start.y })
+  markDirty()
+}
+
 function onPointerDown(e) {
+  lastPointerType = e.pointerType || 'mouse'
+  cancelLongPress()
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
   // Capture the pointer so move/up still fire if the cursor leaves the canvas
   // mid-drag — otherwise a release-outside leaves isDraggingCard/isPanning true.
@@ -875,6 +915,12 @@ function onPointerDown(e) {
       } else {
         lastTapTime = now; lastTapPersonId = personId || null
         handleDown(sx, sy, e.shiftKey, true)
+        // A "+" button or fold toggle acts at once; cards and empty canvas
+        // can be held for the menu.
+        if (!hit || hit.type === 'card') {
+          longPressStart = { x: e.clientX, y: e.clientY, personId }
+          longPressTimer = setTimeout(fireLongPress, LONG_PRESS_MS)
+        }
       }
     } else {
       onMouseDown({ button: 0, clientX: e.clientX, clientY: e.clientY, shiftKey: e.shiftKey, altKey: e.altKey })
@@ -894,7 +940,12 @@ function onPointerDown(e) {
 }
 
 function onPointerMove(e) {
+  if (!pointers.has(e.pointerId)) return
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+  if (longPressStart &&
+      Math.hypot(e.clientX - longPressStart.x, e.clientY - longPressStart.y) > LONG_PRESS_SLOP) {
+    cancelLongPress()
+  }
   if (pointers.size === 2 && lastPinchDist !== null) {
     const dist = getPinchDist()
     const pts = Array.from(pointers.values())
@@ -910,6 +961,7 @@ function onPointerMove(e) {
 }
 
 function onPointerUp(e) {
+  cancelLongPress()
   pointers.delete(e.pointerId)
   try { canvas?.releasePointerCapture?.(e.pointerId) } catch { /* ignore */ }
   if (pointers.size < 2) lastPinchDist = null
@@ -942,6 +994,7 @@ function bindEvents() {
 }
 
 function unbindEvents() {
+  cancelLongPress()
   if (!canvas) return
   canvas.removeEventListener('pointerdown', onPointerDown)
   canvas.removeEventListener('pointermove', onPointerMove)

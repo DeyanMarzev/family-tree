@@ -2,6 +2,7 @@
 
 import { photoSrc } from '@/services/photoAccess'
 import { shortYear } from '@/utils/dates'
+import { noName } from '@/utils/noName'
 
 export const CARD_W = 120
 export const CARD_H = 165
@@ -109,7 +110,7 @@ export function drawCard(ctx, person, pos, colors, scale, isSelected) {
 
   // --- Name ---
   const displayName = [person.firstName, person.thirdName].filter(Boolean).join(' ') ||
-    person.displayName || 'Unknown'
+    person.displayName || noName()
 
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
@@ -180,7 +181,7 @@ export const LOD_BLOCK = 0.16      // below this zoom: no text
 
 export function displayName(person) {
   return [person.firstName, person.thirdName].filter(Boolean).join(' ') ||
-    person.displayName || 'Unknown'
+    person.displayName || noName()
 }
 
 function shortName(person) {

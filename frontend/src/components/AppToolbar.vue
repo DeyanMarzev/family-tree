@@ -20,9 +20,7 @@
     <button class="toolbar-btn" @click="emit('zoomOut')" :title="$t('toolbar.zoomOut')">−</button>
     <span class="zoom-display">{{ zoomPercent }}%</span>
     <button class="toolbar-btn" @click="emit('zoomIn')" :title="$t('toolbar.zoomIn')">＋</button>
-    <button class="toolbar-btn" @click="emit('fitAll')" :title="$t('toolbar.fitAll')">
-      <span>⊡</span>
-    </button>
+    <button class="toolbar-btn" @click="emit('fitAll')" :title="$t('toolbar.fitAll')">⊡</button>
 
     <!-- Lock Position toggle (on = cards locked; off = arrange mode) + undo/redo (admins and editors) -->
     <template v-if="auth.canEdit">
@@ -67,41 +65,45 @@
 
     <div class="toolbar-divider"></div>
 
-    <!-- Export / Import -->
-    <button class="toolbar-btn" @click="exportImport.exportData()" :title="$t('toolbar.export')">
-      ↓ <span>{{ $t('toolbar.export') }}</span>
-    </button>
-    <button class="toolbar-btn" @click="exportImport.triggerImportDialog()" :title="$t('toolbar.import')" v-if="auth.isAdmin">
-      ↑ <span>{{ $t('toolbar.import') }}</span>
-    </button>
-
-    <div class="toolbar-divider"></div>
-
-    <!-- Theme toggle -->
-    <button class="toolbar-btn" @click="ui.toggleTheme()" :title="$t('toolbar.theme')">
-      {{ ui.theme === 'light' ? '🌙' : '☀️' }}
-    </button>
-
-    <!-- Language toggle -->
-    <button class="toolbar-btn" @click="onLocaleToggle" :title="$t('toolbar.language')">
-      {{ ui.locale === 'bg' ? 'EN' : 'БГ' }}
-    </button>
-
-    <div class="toolbar-divider"></div>
-
-    <!-- User -->
-    <span class="user-badge">{{ auth.currentUser?.displayName }}</span>
-    <button class="toolbar-btn" v-if="auth.isAdmin" @click="emit('openAdmin')" :title="$t('toolbar.adminSettings')">
-      ⚙
-    </button>
-    <button class="toolbar-btn" @click="logout" :title="$t('toolbar.logout')">
-      ⏻
-    </button>
+    <!-- Everything used less often: theme, language, export/import, admin, logout -->
+    <div class="toolbar-more" ref="moreRef">
+      <button
+        class="toolbar-btn"
+        :class="{ active: moreOpen }"
+        @click="moreOpen = !moreOpen"
+        :title="$t('toolbar.more')"
+        :aria-expanded="moreOpen"
+      >⋯</button>
+      <div v-if="moreOpen" class="more-menu" role="menu">
+        <div class="more-user">{{ auth.currentUser?.displayName }}</div>
+        <button class="more-item" role="menuitem" @click="run(() => ui.toggleTheme())">
+          {{ ui.theme === 'light' ? '🌙' : '☀️' }}
+          {{ ui.theme === 'light' ? $t('toolbar.darkTheme') : $t('toolbar.lightTheme') }}
+        </button>
+        <button class="more-item" role="menuitem" @click="run(onLocaleToggle)">
+          🌐 {{ ui.locale === 'bg' ? 'English' : 'Български' }}
+        </button>
+        <div class="more-divider"></div>
+        <button class="more-item" role="menuitem" @click="run(() => exportImport.exportData())">
+          ↓ {{ $t('toolbar.export') }}
+        </button>
+        <button v-if="auth.isAdmin" class="more-item" role="menuitem" @click="run(() => exportImport.triggerImportDialog())">
+          ↑ {{ $t('toolbar.import') }}
+        </button>
+        <button v-if="auth.isAdmin" class="more-item" role="menuitem" @click="run(() => emit('openAdmin'))">
+          ⚙ {{ $t('toolbar.adminSettings') }}
+        </button>
+        <div class="more-divider"></div>
+        <button class="more-item" role="menuitem" @click="run(logout)">
+          ⏻ {{ $t('toolbar.logout') }}
+        </button>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useUiStore } from '@/stores/ui'
 import { useAuthStore } from '@/stores/auth'
@@ -134,7 +136,7 @@ async function addPerson() {
   // Place the new card in the middle of what's currently on screen
   const center = getViewportCenter() || { x: 400 + CARD_W / 2, y: 300 + CARD_H / 2 }
   layout.setPosition(newPerson.id, center.x - CARD_W / 2, center.y - CARD_H / 2)
-  ui.selectPerson(newPerson.id)
+  ui.openNewPerson(newPerson.id)
   emit('personAdded', newPerson.id)
 }
 
@@ -144,6 +146,28 @@ function logout() {
   if (changes.isDirty) ui.showConfirm('unsavedLogout', () => auth.logout())
   else auth.logout()
 }
+
+// The "⋯" menu closes after any choice, on a click elsewhere and on Esc.
+const moreOpen = ref(false)
+const moreRef = ref(null)
+function run(action) {
+  moreOpen.value = false
+  action()
+}
+function onDocPointer(e) {
+  if (moreOpen.value && !moreRef.value?.contains(e.target)) moreOpen.value = false
+}
+function onKey(e) {
+  if (e.key === 'Escape') moreOpen.value = false
+}
+onMounted(() => {
+  document.addEventListener('pointerdown', onDocPointer, true)
+  document.addEventListener('keydown', onKey)
+})
+onUnmounted(() => {
+  document.removeEventListener('pointerdown', onDocPointer, true)
+  document.removeEventListener('keydown', onKey)
+})
 
 function onNavigate(personId) {
   emit('navigate', personId)
@@ -157,12 +181,63 @@ function onLocaleToggle() {
 </script>
 
 <style scoped>
-.user-badge {
+.toolbar-more {
+  position: relative;
+  flex-shrink: 0;
+}
+.toolbar-more > .toolbar-btn {
+  font-size: 18px;
+  line-height: 1;
+  min-width: 34px;
+}
+.more-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 200px;
+  padding: 4px;
+  background: var(--context-menu-bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: var(--context-menu-shadow);
+  z-index: 500;
+}
+.more-user {
+  padding: 6px 12px 8px;
   font-size: 12px;
   color: var(--text-muted);
   white-space: nowrap;
-  max-width: 120px;
   overflow: hidden;
   text-overflow: ellipsis;
+  max-width: 240px;
+}
+.more-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 12px;
+  font-size: 13px;
+  text-align: left;
+  background: transparent;
+  color: var(--text-primary);
+  border: none;
+  border-radius: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.more-item:hover {
+  background: var(--bg-tertiary);
+}
+.more-divider {
+  height: 1px;
+  background: var(--border);
+  margin: 4px 0;
+}
+@media (pointer: coarse) {
+  .more-item {
+    padding: 11px 14px;
+    font-size: 15px;
+  }
 }
 </style>

@@ -230,7 +230,7 @@ async function onAddRelative({ role, personId, partnerId }) {
     const child = await family.createAndLink(personId, 'child')
     await family.addRelationship({ type: 'parent-child', personA: partnerId, personB: child.id })
     ui.keepInFocus(child.id)
-    ui.selectPerson(child.id)
+    ui.openNewPerson(child.id)
     treeCanvasRef.value?.panToPerson(child.id)
   } else {
     await addAndLink(personId, role)
@@ -291,7 +291,7 @@ async function onContextMenuAction({ type, personId, x, y }) {
       const newPerson = await family.createPerson({})
       layout.setPosition(newPerson.id, worldX, worldY)
       ui.keepInFocus(newPerson.id)
-      ui.selectPerson(newPerson.id)
+      ui.openNewPerson(newPerson.id)
       break
     }
   }
@@ -337,7 +337,7 @@ async function addAndLink(existingPersonId, role) {
   const newPerson = await family.createAndLink(existingPersonId, role)
   layout.setPosition(newPerson.id, newX, newY)
   ui.keepInFocus(newPerson.id)
-  ui.selectPerson(newPerson.id)
+  ui.openNewPerson(newPerson.id)
   treeCanvasRef.value?.panToPerson(newPerson.id)
 }
 

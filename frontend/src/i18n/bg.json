@@ -1,6 +1,7 @@
 {
   "app": {
-    "title": "Семейно дърво"
+    "title": "Семейно дърво",
+    "noName": "Без име"
   },
   "login": {
     "title": "Вход",
@@ -21,6 +22,9 @@
     "importFile": "Зареди от файл"
   },
   "toolbar": {
+    "more": "Още",
+    "darkTheme": "Тъмна тема",
+    "lightTheme": "Светла тема",
     "addPerson": "Добави лице",
     "zoomIn": "Увеличи",
     "zoomOut": "Намали",

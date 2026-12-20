@@ -270,6 +270,31 @@ describe('details panel', () => {
     await Promise.resolve()
     expect(ui.panelOpen).toBe(false)
   })
+
+  it('opens a newly added person ready for their name', async () => {
+    freshStores('editor')
+    const { useUiStore } = await import('@/stores/ui')
+    const ui = useUiStore()
+    ui.openNewPerson('new1')
+    expect(ui.selectedPersonId).toBe('new1')
+    expect(ui.panelOpen).toBe(true)
+    expect(ui.nameFieldFor).toBe('new1')
+  })
+})
+
+describe('people without a name', () => {
+  it('are labelled in the chosen language', async () => {
+    const { i18n } = await import('@/i18n')
+    const { noName } = await import('@/utils/noName')
+    const { displayName } = await import('@/canvas/cardRenderer.js')
+    const before = i18n.global.locale.value
+    i18n.global.locale.value = 'en'
+    expect(displayName({ firstName: '', thirdName: '' })).toBe('No name yet')
+    i18n.global.locale.value = 'bg'
+    expect(noName()).not.toBe('No name yet')
+    expect(noName()).not.toBe('Unknown')
+    i18n.global.locale.value = before
+  })
 })
 
 describe('focus', () => {
