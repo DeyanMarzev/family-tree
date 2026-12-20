@@ -122,7 +122,7 @@ Import (admins) checks the whole file first (dates, types, birth-parent limit, l
 
 ### 3.1 The tree (canvas)
 
-The toolbar switches between two layouts (remembered per browser, **Rows** by default):
+The tree is shown in the **Rows** layout. The older **Free** layout is still in the code but no longer offered: its toolbar button (Rows / Free) was removed in Dec 2026, once cards could be moved in Rows.
 
 - **Rows** (`canvas/rowLayout.js`, `rowConnections.js`): worked out automatically every time; only cards moved by hand are stored (see below).
   - One row per generation. A person's row comes from their relatives (a child one row below their parents, partners in the same row), so a side of the family with more recorded ancestors doesn't push the other out of line. Whole branches of ancestors (or descendants) then move together to close any row a line would skip; only where two lines of the family genuinely disagree (for example a marriage across generations) does a line still skip a row, going through the gaps between cards.
@@ -132,7 +132,7 @@ The toolbar switches between two layouts (remembered per browser, **Rows** by de
   - Selecting one person keeps them, their partners, ancestors and descendants bright (lines to them in the accent colour) and fades the rest.
   - Collapsing a couple only hides what is below it: the layout always includes everyone, so no other card moves.
   - **Moving cards** (admins and editors, after turning off 🔒): a card can be dragged anywhere and stays there for everyone; the automatic layout underneath doesn't change, so nothing else moves. What is stored is how far it was moved from its automatic place, so if the family changes the card moves with its place. Lines are redrawn to reach moved cards: a couple at different heights get a stepped line, and a child dragged up level with or above their parents gets an elbow line. While dragging, the card snaps to other cards' rows and columns and back to its own place (Ctrl stops snapping); Alt+drag moves a branch; undo/redo; right-click → reset position / reset branch puts cards back in their automatic place. An editor's moves save straight away, an admin's with Save.
-- **Free**: the earlier layout, described in the rest of this section.
+- **Free** (not offered, kept in the code): the earlier layout, described in the rest of this section.
 
 - Cards: round photo, name, years (`~1952` about, `<1952` before, `>1952` after). Colour by gender; dimmed if deceased.
 - Partners side by side with a line; children hang from the middle of the couple. Adoptive, step and foster links are dashed.

@@ -16,9 +16,12 @@ export const useUiStore = defineStore('ui', () => {
   // Arrange mode: cards can be dragged, in either layout (admins and editors —
   // enforced by callers)
   const arrangeMode = ref(false)
-  // How the tree is laid out, remembered per browser. 'rows': automatic, one
-  // row per generation. 'free': cards where they were placed by hand.
-  const layoutMode = ref(localStorage.getItem('layoutMode') === 'free' ? 'free' : 'rows')
+  // How the tree is laid out: 'rows', automatic, one row per generation, with
+  // cards dragged by hand on top. The older hand-placed 'free' layout is still
+  // in the code but no longer offered (its toolbar button was removed in
+  // Dec 2026, once cards could be moved in Rows).
+  const layoutMode = ref('rows')
+  localStorage.removeItem('layoutMode')
   // Error from the admin's Save (shown under the toolbar until dismissed)
   const saveError = ref('')
   const contextMenu = ref({ visible: false, x: 0, y: 0, personId: null })
@@ -91,15 +94,6 @@ export const useUiStore = defineStore('ui', () => {
     arrangeMode.value = !arrangeMode.value
   }
 
-  function setLayoutMode(mode) {
-    layoutMode.value = mode === 'free' ? 'free' : 'rows'
-    localStorage.setItem('layoutMode', layoutMode.value)
-  }
-
-  function toggleLayoutMode() {
-    setLayoutMode(layoutMode.value === 'rows' ? 'free' : 'rows')
-  }
-
   function clearSelection() {
     selectedPersonId.value = null
     selectedPersonIds.value = new Set()
@@ -148,8 +142,6 @@ export const useUiStore = defineStore('ui', () => {
     toggleTimeline,
     arrangeMode,
     layoutMode,
-    setLayoutMode,
-    toggleLayoutMode,
     saveError,
     setArrangeMode,
     toggleArrangeMode,

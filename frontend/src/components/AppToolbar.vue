@@ -24,17 +24,6 @@
       <span>⊡</span>
     </button>
 
-    <!-- Automatic rows or the hand-placed layout -->
-    <div class="toolbar-divider"></div>
-    <button
-      class="toolbar-btn"
-      @click="ui.toggleLayoutMode()"
-      :title="$t('toolbar.layoutHint')"
-    >
-      {{ ui.layoutMode === 'rows' ? '☰' : '✥' }}
-      <span>{{ ui.layoutMode === 'rows' ? $t('toolbar.layoutRows') : $t('toolbar.layoutFree') }}</span>
-    </button>
-
     <!-- Lock Position toggle (on = cards locked; off = arrange mode) + undo/redo (admins and editors) -->
     <template v-if="auth.canEdit">
       <div class="toolbar-divider"></div>

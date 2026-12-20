@@ -75,16 +75,6 @@ export function useCanvas() {
     { deep: true }
   )
 
-  // Switching layout: show the whole tree in its new shape
-  watch(
-    () => ui.layoutMode,
-    () => {
-      if (!initialized) return
-      engine.invalidateLayout()
-      engine.fitAll()
-    }
-  )
-
   // Watch collapse state — collapsing/expanding a couple or person should redraw
   watch(
     () => [layout.collapsed, layout.collapsedCouples, layout.manuallyPositioned],
