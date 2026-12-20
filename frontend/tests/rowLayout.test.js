@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { rowLayout, withOffsets, withoutHidden, lineageOf, ROW_CARD_W, ROW_CARD_H, ROW_H } from '@/canvas/rowLayout'
+import { rowLayout, withOffsets, withoutHidden, lineageOf, assignBusLanes, ROW_CARD_W, ROW_CARD_H, ROW_H } from '@/canvas/rowLayout'
 import { computeHiddenPersonIds } from '@/canvas/connectionRenderer'
 import { initials } from '@/canvas/cardRenderer'
 
@@ -186,6 +186,72 @@ describe('folding a couple', () => {
   })
 })
 
+describe('lines that skip a row', () => {
+  it('never pass through a couple, where their line and fold button are', () => {
+    // dad+mum have one child in the next row and one two rows down (married
+    // into the generation below), so that line has to pass the row between
+    // (the two families share grandparents, so neither can move as a whole)
+    const persons = people(
+      ['gw', 1870, 'male'], ['gv', 1872, 'female'],
+      ['dad', 1900, 'male'], ['mum', 1902, 'female'], ['w', 1900, 'male'], ['v', 1902, 'female'],
+      ['h', 1925, 'female'], ['h2', 1923, 'male'], ['k', 1926, 'male'], ['n', 1928, 'female'],
+      ['i', 1935, 'male'], ['p', 1950, 'female'],
+    )
+    const rels = [
+      partner('gw', 'gv'), ...kids('gw', 'gv', 'w', 'dad'),
+      partner('dad', 'mum'), ...kids('dad', 'mum', 'h', 'i'),
+      partner('h', 'h2'),
+      partner('w', 'v'), ...kids('w', 'v', 'k'),
+      partner('k', 'n'), ...kids('k', 'n', 'p'),
+      partner('i', 'p'),
+    ]
+    const { positions, families, partnerLines } = rowLayout(persons, rels)
+    // The child two rows down gets a line of its own, through the row between
+    const skipping = families.filter(f => f.trunk.length > 1)
+    expect(skipping.map(f => f.drops.map(d => d.id))).toEqual([['i']])
+    for (const f of skipping) {
+      const verticals = []
+      for (let j = 1; j < f.trunk.length; j++) {
+        if (f.trunk[j - 1][0] === f.trunk[j][0]) verticals.push([f.trunk[j][0], f.trunk[j - 1][1], f.trunk[j][1]])
+      }
+      verticals.push([f.tx, f.trunk[f.trunk.length - 1][1], f.busY])
+      for (const p of partnerLines) {
+        if (f.coupleKey === p.coupleKey) continue
+        const [[x1, y], [x2]] = p.points
+        for (const [x, ya, yb] of verticals) {
+          const crosses = x > Math.min(x1, x2) && x < Math.max(x1, x2) && y > Math.min(ya, yb) && y < Math.max(ya, yb)
+          expect(crosses, `${f.parents} crosses ${p.coupleKey}`).toBe(false)
+        }
+      }
+    }
+    expect(positions.get('i').y).toBe(positions.get('p').y)
+  })
+})
+
+describe('bar heights', () => {
+  it('picks heights where lines don’t cross other families’ bars', () => {
+    // Three bars in one gap: the middle one overlaps both others. With the
+    // fewest heights the middle one sits above the others, so the right
+    // family's line comes down through it and its drop goes through theirs.
+    const bar = (minX, maxX, tx, ...drops) => ({ rowTop: 1000, minX, maxX, tx, drops: drops.map(x => ({ x })) })
+    const left = bar(0, 860, 540, 0, 430, 860)
+    const middle = bar(770, 1090, 770, 1090)
+    const right = bar(1000, 1770, 1000, 1100, 1770)
+    assignBusLanes([left, middle, right])
+    const crossings = []
+    for (const hi of [left, middle, right]) {
+      for (const lo of [left, middle, right]) {
+        if (hi.busY >= lo.busY) continue
+        const inside = x => x > hi.minX && x < hi.maxX
+        if (inside(lo.tx)) crossings.push('line through a bar')
+        for (const d of hi.drops) if (d.x > lo.minX && d.x < lo.maxX) crossings.push('drop through a bar')
+      }
+    }
+    expect(crossings).toEqual([])
+    expect(new Set([left.busY, middle.busY, right.busY]).size).toBe(3)
+  })
+})
+
 describe('cards moved by hand', () => {
   it('moves only the dragged card, and its lines follow it', () => {
     const { persons, rels } = sampleTree()
@@ -198,8 +264,7 @@ describe('cards moved by hand', () => {
       else expect(p).toEqual(b)
     }
     // The drop still ends on the moved child's card
-    const fam = moved.families.find(f => f.coupleKey === 'a|d')
-    const drop = fam.drops.find(d => d.id === 'k1')
+    const drop = moved.families.filter(f => f.coupleKey === 'a|d').flatMap(f => f.drops).find(d => d.id === 'k1')
     expect(drop).toMatchObject({ x: moved.positions.get('k1').x + ROW_CARD_W / 2, y: moved.positions.get('k1').y })
     // The couple's line steps down to the lower partner and still has its button
     const line = moved.partnerLines.find(p => p.coupleKey === 'a|d')

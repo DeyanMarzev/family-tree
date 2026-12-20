@@ -549,12 +549,23 @@ function buildFamilies(parentLinks, pos, partnerLines) {
     rowCards.get(p.y).push(p.x)
   }
   for (const xs of rowCards.values()) xs.sort((a, b) => a - b)
+  // ...but not between partners: their line and fold button are there, and a
+  // line passing through would look joined to them
+  const partnerSpans = new Map()
+  for (const p of partnerLines) {
+    const a = pos.get(p.a), b = pos.get(p.b)
+    if (a.y !== b.y) continue
+    if (!partnerSpans.has(a.y)) partnerSpans.set(a.y, [])
+    partnerSpans.get(a.y).push([Math.min(a.x, b.x), Math.max(a.x, b.x) + ROW_CARD_W])
+  }
   const channel = (rowTop, want) => {
     const xs = rowCards.get(rowTop) || []
     if (!xs.length) return want
+    const spans = partnerSpans.get(rowTop) || []
     const options = [xs[0] - FAMILY_GAP / 2, xs[xs.length - 1] + ROW_CARD_W + FAMILY_GAP / 2]
     for (let i = 1; i < xs.length; i++) {
-      if (xs[i] - (xs[i - 1] + ROW_CARD_W) > 4) options.push((xs[i - 1] + ROW_CARD_W + xs[i]) / 2)
+      const mid = (xs[i - 1] + ROW_CARD_W + xs[i]) / 2
+      if (xs[i] - (xs[i - 1] + ROW_CARD_W) > 4 && !spans.some(([l, r]) => mid > l && mid < r)) options.push(mid)
     }
     return options.reduce((best, o) => Math.abs(o - want) < Math.abs(best - want) ? o : best)
   }
@@ -585,52 +596,118 @@ function buildFamilies(parentLinks, pos, partnerLines) {
       }
       continue
     }
-    const topRow = Math.min(...drops.map(d => d.y))
-
-    // Trunk: straight down, or, when the children are more than one row
-    // below, through the gaps between the cards of the rows in between.
-    const trunk = [[sx, sy]]
-    const parentRowTop = f.parents.length === 2 ? sy - ROW_CARD_H / 2 : sy - ROW_CARD_H
-    const want = drops.reduce((s, d) => s + d.x, 0) / drops.length
-    let tx = sx
-    for (let rowTop = parentRowTop + ROW_H; rowTop < topRow; rowTop += ROW_H) {
-      const jogY = rowTop - ROW_GAP + 12
-      const next = channel(rowTop, want)
-      trunk.push([tx, jogY], [next, jogY])
-      tx = next
+    // Children in different rows (one married into another generation) each
+    // get their own line, so none drops straight through a row of cards.
+    const byRow = new Map()
+    for (const d of drops) {
+      if (!byRow.has(d.y)) byRow.set(d.y, [])
+      byRow.get(d.y).push(d)
     }
-
-    out.push({
-      parents: f.parents, coupleKey: f.coupleKey, dashed: f.dashed,
-      sx, sy, trunk, tx, drops, loose, rowTop: topRow,
-      minX: Math.min(tx, ...drops.map(d => d.x)),
-      maxX: Math.max(tx, ...drops.map(d => d.x)),
-      busY: topRow - BUS_OFFSET,
-    })
+    let first = true
+    for (const [topRow, rowDrops] of [...byRow].sort((a, b) => a[0] - b[0])) {
+      // Trunk: straight down, or, when the children are more than one row
+      // below, through the gaps between the cards of the rows in between.
+      const trunk = [[sx, sy]]
+      const parentRowTop = f.parents.length === 2 ? sy - ROW_CARD_H / 2 : sy - ROW_CARD_H
+      const want = rowDrops.reduce((s, d) => s + d.x, 0) / rowDrops.length
+      let tx = sx
+      for (let rowTop = parentRowTop + ROW_H; rowTop < topRow; rowTop += ROW_H) {
+        const jogY = rowTop - ROW_GAP + 12
+        const next = channel(rowTop, want)
+        trunk.push([tx, jogY], [next, jogY])
+        tx = next
+      }
+      out.push({
+        parents: f.parents, coupleKey: f.coupleKey, dashed: f.dashed,
+        sx, sy, trunk, tx, drops: rowDrops, loose: first ? loose : [], rowTop: topRow,
+        minX: Math.min(tx, ...rowDrops.map(d => d.x)),
+        maxX: Math.max(tx, ...rowDrops.map(d => d.x)),
+        busY: topRow - BUS_OFFSET,
+      })
+      first = false
+    }
   }
   return out
 }
 
 // Families whose horizontal lines would overlap in the same gap get
-// different heights, so no two run along each other.
-function assignBusLanes(families) {
+// different heights, so no two run along each other. Among the ways to do
+// that, the one where the fewest lines cross is used: a line going down
+// through another family's bar, or a bar across another's line, looks like
+// a link that isn't there.
+export function assignBusLanes(families) {
   const byGap = new Map()
   for (const f of families) {
     if (!f.drops.length) continue
     if (!byGap.has(f.rowTop)) byGap.set(f.rowTop, [])
     byGap.get(f.rowTop).push(f)
   }
+  const overlap = (a, b) => a.minX < b.maxX + 8 && b.minX < a.maxX + 8
   for (const list of byGap.values()) {
     list.sort((a, b) => a.minX - b.minX || a.maxX - b.maxX)
+    // First, fewest heights, left to right
     const laneEnd = []
     for (const f of list) {
       let lane = laneEnd.findIndex(end => end < f.minX - 8)
       if (lane < 0) lane = Math.min(laneEnd.length, MAX_LANES - 1)
       laneEnd[lane] = Math.max(laneEnd[lane] ?? -Infinity, f.maxX)
       f.lane = lane
-      f.busY = f.rowTop - BUS_OFFSET - lane * LANE_GAP
+    }
+    // Then, for each group of bars that overlap, the heights with fewest crossings
+    for (const group of overlapGroups(list, overlap)) {
+      if (group.length < 2 || group.length > 7) continue
+      const lanes = Math.min(MAX_LANES, Math.max(...group.map(f => f.lane)) + 2)
+      const best = { cost: laneCost(group, group.map(f => f.lane), overlap), pick: group.map(f => f.lane) }
+      const pick = []
+      const search = i => {
+        if (i === group.length) {
+          const cost = laneCost(group, pick, overlap)
+          if (cost < best.cost) Object.assign(best, { cost, pick: [...pick] })
+          return
+        }
+        for (let lane = 0; lane < lanes; lane++) {
+          if (group.slice(0, i).some((g, j) => pick[j] === lane && overlap(g, group[i]))) continue
+          pick[i] = lane
+          search(i + 1)
+        }
+      }
+      search(0)
+      group.forEach((f, i) => { f.lane = best.pick[i] })
+    }
+    for (const f of list) f.busY = f.rowTop - BUS_OFFSET - f.lane * LANE_GAP
+  }
+}
+
+// Bars in one gap that overlap, directly or through others
+function overlapGroups(list, overlap) {
+  const groups = []
+  let current = []
+  let end = -Infinity
+  for (const f of list) {   // sorted by minX
+    if (current.length && f.minX >= end + 8) { groups.push(current); current = [] }
+    if (!current.length) end = -Infinity
+    current.push(f)
+    end = Math.max(end, f.maxX)
+  }
+  if (current.length) groups.push(current)
+  return groups.filter(g => g.some((a, i) => g.slice(i + 1).some(b => overlap(a, b))))
+}
+
+// Crossings (weighted heavily), then how high the bars are
+function laneCost(group, lanes, overlap) {
+  const inside = (x, f) => x > f.minX + 0.5 && x < f.maxX - 0.5
+  let crossings = 0
+  for (let i = 0; i < group.length; i++) {
+    for (let j = 0; j < group.length; j++) {
+      if (lanes[i] <= lanes[j] || !overlap(group[i], group[j])) continue
+      const hi = group[i], lo = group[j]
+      // The lower bar's line comes down through the higher bar...
+      if (inside(lo.tx, hi)) crossings++
+      // ...and the higher bar's drops go down through the lower bar
+      for (const d of hi.drops) if (inside(d.x, lo)) crossings++
     }
   }
+  return crossings * 100 + lanes.reduce((s, l) => s + l, 0)
 }
 
 /**
