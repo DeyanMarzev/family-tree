@@ -98,6 +98,15 @@ export function useCanvas() {
     () => ui.focusAdded,
     () => { if (initialized) engine.markDirty() }
   )
+  // Going further back or closer: show the whole family again
+  watch(
+    () => ui.focusDepth,
+    () => {
+      if (!initialized || !ui.focusPersonId) return
+      engine.markDirty()
+      engine.fitAll()
+    }
+  )
 
   // "How are we related?": redraw while choosing, and show the whole chain
   watch(

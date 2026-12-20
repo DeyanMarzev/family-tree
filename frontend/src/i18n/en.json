@@ -298,13 +298,20 @@
   },
   "focus": {
     "showOnly": "Show only this family",
-    "showOnlyHint": "Show only this person's family: their parents, grandparents, brothers and sisters, cousins and everyone's partners. The rest of the tree is hidden until you leave (Esc).",
+    "showOnlyHint": "Show only this person's family: their parents, grandparents, brothers and sisters, first cousins and everyone's partners. Use − / + to reach more or fewer generations back. The rest of the tree is hidden until you leave (Esc).",
     "button": "Family",
     "showing": "Showing only {name}'s family",
     "showAll": "Show everyone",
     "addFather": "Father",
     "addMother": "Mother",
     "addPartner": "Partner",
-    "addChild": "Child"
+    "addChild": "Child",
+    "depth1": "back to parents",
+    "depth2": "back to grandparents",
+    "depth3": "back to great-grandparents",
+    "depthN": "{n} generations back",
+    "further": "One more generation back",
+    "closer": "One generation less",
+    "noFurther": "Nobody is recorded further back"
   }
 }

@@ -72,7 +72,7 @@ function getRowLayout() {
   }
   // Focus: everyone outside the family is hidden where they stand
   const focusId = uiStore?.focusPersonId
-  lastFocus = focusId && familyStore.persons.has(focusId) ? familyOf(focusId, familyStore.relationships) : null
+  lastFocus = focusId && familyStore.persons.has(focusId) ? familyOf(focusId, familyStore.relationships, uiStore.focusDepth) : null
   if (lastFocus) {
     const added = uiStore.focusAdded
     for (const id of familyStore.persons.keys()) {

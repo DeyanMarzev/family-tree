@@ -769,12 +769,15 @@ export function lineageOf(personId, relationships) {
 
 /**
  * The people shown when focusing on someone: their blood family (their
- * ancestors and everyone descended from those ancestors: parents,
- * grandparents, brothers and sisters, nieces, cousins...) plus the partners of
- * all of them and the other parents of their children. Returns
- * { members, blood }: everyone shown, and the blood family alone.
+ * ancestors up to `up` generations back, and everyone descended from those
+ * ancestors) plus the partners of all of them and the other parents of their
+ * children. With up = 2 that is grandparents, parents, aunts and uncles,
+ * brothers and sisters, first cousins, and everyone's children and
+ * grandchildren. Returns { members, blood, maxUp }: everyone shown, the
+ * blood family alone, and how many generations back the tree goes for this
+ * person (so the view knows when going further back adds nobody).
  */
-export function familyOf(personId, relationships) {
+export function familyOf(personId, relationships, up = Infinity) {
   const rels = Array.isArray(relationships) ? relationships : []
   const parentsOf = new Map(), childrenOf = new Map(), partnersOf = new Map()
   const push = (map, k, v) => { if (!map.has(k)) map.set(k, []); map.get(k).push(v) }
@@ -787,19 +790,16 @@ export function familyOf(personId, relationships) {
       push(childrenOf, r.personA, r.personB)
     }
   }
-  const walk = (start, next) => {
-    const seen = new Set(start)
-    const stack = [...start]
-    while (stack.length) {
-      for (const n of next.get(stack.pop()) || []) {
-        if (!seen.has(n)) { seen.add(n); stack.push(n) }
-      }
+  if (!personId) return { members: new Set(), blood: new Set(), maxUp: 0 }
+  const { maxUp } = ancestorsWithin(personId, parentsOf, Infinity)
+  const { seen: shownAncestors } = ancestorsWithin(personId, parentsOf, up)
+  const blood = new Set(shownAncestors)
+  const stack = [...shownAncestors]
+  while (stack.length) {
+    for (const c of childrenOf.get(stack.pop()) || []) {
+      if (!blood.has(c)) { blood.add(c); stack.push(c) }
     }
-    return seen
   }
-  if (!personId) return { members: new Set(), blood: new Set() }
-  const ancestors = walk([personId], parentsOf)
-  const blood = walk([...ancestors], childrenOf)
   const members = new Set(blood)
   for (const id of blood) {
     for (const p of partnersOf.get(id) || []) members.add(p)
@@ -807,7 +807,26 @@ export function familyOf(personId, relationships) {
       for (const p of parentsOf.get(c) || []) members.add(p)
     }
   }
-  return { members, blood }
+  return { members, blood, maxUp }
+}
+
+// The person and their ancestors up to `up` generations back (seen), and how
+// many generations back that actually reached (maxUp)
+function ancestorsWithin(personId, parentsOf, up) {
+  const seen = new Set([personId])
+  let generation = [personId], maxUp = 0
+  while (maxUp < up) {
+    const next = []
+    for (const id of generation) {
+      for (const p of parentsOf.get(id) || []) {
+        if (!seen.has(p)) { seen.add(p); next.push(p) }
+      }
+    }
+    if (!next.length) break
+    maxUp++
+    generation = next
+  }
+  return { seen, maxUp }
 }
 
 export const ADD_W = 76

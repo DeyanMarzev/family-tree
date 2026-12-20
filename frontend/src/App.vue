@@ -49,8 +49,25 @@
           <button class="bar-icon-btn" @click="ui.clearRelation()" :title="$t('relation.close')">✕</button>
         </div>
         <!-- Focus: only one family is shown -->
-        <div v-if="focusPerson" class="float-bar" role="status">
+        <div v-if="focusPerson" class="float-bar focus-bar" role="status">
           <span>{{ $t('focus.showing', { name: displayName(focusPerson) }) }}</span>
+          <span class="focus-depth">
+            <button
+              class="bar-icon-btn"
+              :disabled="ui.focusDepth <= 1"
+              :title="$t('focus.closer')"
+              :aria-label="$t('focus.closer')"
+              @click="ui.setFocusDepth(ui.focusDepth - 1)"
+            >−</button>
+            <span class="focus-depth-label">{{ focusDepthLabel }}</span>
+            <button
+              class="bar-icon-btn"
+              :disabled="ui.focusDepth >= focusMaxUp"
+              :title="focusMoreTitle"
+              :aria-label="$t('focus.further')"
+              @click="ui.setFocusDepth(ui.focusDepth + 1)"
+            >+</button>
+          </span>
           <button class="btn btn-ghost btn-sm" @click="ui.clearFocus()">{{ $t('focus.showAll') }}</button>
         </div>
       </div>
@@ -100,7 +117,7 @@ const family = useFamilyStore()
 const layout = useLayoutStore()
 const ui = useUiStore()
 const changes = useChangesStore()
-const { locale } = useI18n()
+const { locale, t } = useI18n()
 
 const treeCanvasRef = ref(null)
 const zoomLevel = ref(1)
@@ -238,6 +255,26 @@ const focusPerson = computed(() => (ui.focusPersonId && family.persons.get(ui.fo
 // Their family stops showing if they are deleted
 watch(() => ui.focusPersonId && !focusPerson.value, gone => { if (gone) ui.clearFocus() })
 
+// How far back the focused family reaches, and how far back it could go
+const focusMaxUp = computed(() =>
+  focusPerson.value ? familyOf(ui.focusPersonId, family.relationships, 0).maxUp : 0)
+const focusDepthLabel = computed(() => {
+  const n = Math.min(ui.focusDepth, Math.max(focusMaxUp.value, 1))
+  return n <= 3 ? t(`focus.depth${n}`) : t('focus.depthN', { n })
+})
+const focusMoreTitle = computed(() =>
+  ui.focusDepth >= focusMaxUp.value ? t('focus.noFurther') : t('focus.further'))
+
+// A parent added above the top of the focused family: reach back far enough
+// to show them (with their own + buttons)
+function reachInFocus(personId) {
+  if (!ui.focusPersonId) return
+  const maxUp = familyOf(ui.focusPersonId, family.relationships, 0).maxUp
+  let depth = ui.focusDepth
+  while (depth < maxUp && !familyOf(ui.focusPersonId, family.relationships, depth).blood.has(personId)) depth++
+  if (familyOf(ui.focusPersonId, family.relationships, depth).blood.has(personId)) ui.setFocusDepth(depth)
+}
+
 // How are we related?: the person being compared from while choosing the
 // second one, and then the answer with the chain of people between them
 const relationPickPerson = computed(() =>
@@ -272,7 +309,7 @@ function onNavigate(personId) {
   }
   // Someone outside the focused family: show everyone again
   if (ui.focusPersonId && !ui.focusAdded.has(personId) &&
-      !familyOf(ui.focusPersonId, family.relationships).members.has(personId)) {
+      !familyOf(ui.focusPersonId, family.relationships, ui.focusDepth).members.has(personId)) {
     ui.clearFocus()
   }
   treeCanvasRef.value?.panToPerson(personId)
@@ -406,6 +443,7 @@ async function addAndLink(existingPersonId, role) {
   const newPerson = await family.createAndLink(existingPersonId, role)
   layout.setPosition(newPerson.id, newX, newY)
   ui.keepInFocus(newPerson.id)
+  if (role === 'father' || role === 'mother') reachInFocus(newPerson.id)
   ui.openNewPerson(newPerson.id)
   treeCanvasRef.value?.panToPerson(newPerson.id)
 }
@@ -503,6 +541,41 @@ async function onLinkPersonSelected(selectedId) {
 .float-bar span {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* Family bar: − how far back + */
+.float-bar .focus-depth {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  overflow: visible;
+  flex-shrink: 0;
+}
+.focus-depth-label {
+  color: var(--text-secondary);
+  min-width: 0;
+}
+/* Phones: the name on its own line, the buttons under it */
+@media (max-width: 600px) {
+  .focus-bar {
+    flex-wrap: wrap;
+    justify-content: center;
+    row-gap: 0;
+    border-radius: 14px;
+    padding: 6px 8px;
+  }
+  .focus-bar > span:first-child {
+    flex-basis: 100%;
+    text-align: center;
+    white-space: normal;
+  }
+}
+.bar-icon-btn:disabled,
+.bar-icon-btn:disabled:hover {
+  opacity: 0.4;
+  cursor: default;
+  background: transparent;
+  color: var(--text-secondary);
 }
 
 /* The answer can be a long sentence: it wraps */

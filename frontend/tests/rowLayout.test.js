@@ -286,6 +286,27 @@ describe('focus on one family', () => {
     expect(blood.has('uncle') || members.has('fil') || members.has('bil')).toBe(false)
   })
 
+  it('stops at the given number of generations back', () => {
+    // A great-grandparent couple above gp1, with a second child whose line
+    // (great-aunt, her grandson) is only reached three generations back
+    const deep = [
+      ...rels,
+      partner('ggp1', 'ggp2'), ...kids('ggp1', 'ggp2', 'gp1', 'greataunt'),
+      ...kids('greataunt', null, 'gacousin'), ...kids('gacousin', null, 'secondcousin'),
+    ].filter(r => r.personA && r.personB)
+    const two = familyOf('he', deep, 2)
+    expect(two.maxUp).toBe(3)
+    for (const id of ['gp1', 'gp2', 'dad', 'aunt', 'cousin', 'sis', 'son']) expect(two.blood.has(id)).toBe(true)
+    for (const id of ['ggp1', 'ggp2', 'greataunt', 'secondcousin']) expect(two.members.has(id)).toBe(false)
+    const one = familyOf('he', deep, 1)
+    expect(one.blood.has('sis') && one.blood.has('son')).toBe(true)
+    expect(one.members.has('gp1') || one.members.has('cousin')).toBe(false)
+    const three = familyOf('he', deep, 3)
+    for (const id of ['ggp1', 'greataunt', 'secondcousin']) expect(three.blood.has(id)).toBe(true)
+    // No limit: the same as reaching back as far as the tree goes
+    expect([...familyOf('he', deep).members].sort()).toEqual([...three.members].sort())
+  })
+
   it('offers + buttons for the missing relatives of the blood family', () => {
     const layout = rowLayout(persons, rels)
     const { blood } = familyOf('she', rels)

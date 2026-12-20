@@ -27,8 +27,12 @@ export const useUiStore = defineStore('ui', () => {
   // Focus: only this person's family is shown (canvas/rowLayout.js familyOf),
   // everyone else is hidden where they stand. Just for this browser tab.
   // focusAdded: people added while focused, shown even if not linked yet.
+  // focusDepth: how many generations back the family reaches (2 =
+  // grandparents, so first cousins); − / + on the family bar change it.
+  const FOCUS_DEPTH = 2
   const focusPersonId = ref(null)
   const focusAdded = ref(new Set())
+  const focusDepth = ref(FOCUS_DEPTH)
   // Error from the admin's Save (shown under the toolbar until dismissed)
   const saveError = ref('')
   const contextMenu = ref({ visible: false, x: 0, y: 0, personId: null })
@@ -112,6 +116,11 @@ export const useUiStore = defineStore('ui', () => {
   function setFocus(id) {
     focusPersonId.value = id || null
     focusAdded.value = new Set()
+    focusDepth.value = FOCUS_DEPTH
+  }
+
+  function setFocusDepth(n) {
+    focusDepth.value = Math.max(1, Math.round(n) || 1)
   }
 
   function clearFocus() { setFocus(null) }
@@ -194,7 +203,9 @@ export const useUiStore = defineStore('ui', () => {
     layoutMode,
     focusPersonId,
     focusAdded,
+    focusDepth,
     setFocus,
+    setFocusDepth,
     clearFocus,
     keepInFocus,
     relationPickFrom,

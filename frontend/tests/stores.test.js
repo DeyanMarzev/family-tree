@@ -298,6 +298,20 @@ describe('people without a name', () => {
 })
 
 describe('focus', () => {
+  it('reaches back to grandparents, changeable, and resets on a new focus', async () => {
+    const { useUiStore } = await import('@/stores/ui')
+    const ui = useUiStore()
+    ui.setFocus('p1')
+    expect(ui.focusDepth).toBe(2)
+    ui.setFocusDepth(4)
+    expect(ui.focusDepth).toBe(4)
+    ui.setFocusDepth(0)
+    expect(ui.focusDepth).toBe(1)
+    ui.setFocusDepth(3)
+    ui.setFocus('p2')
+    expect(ui.focusDepth).toBe(2)
+  })
+
   it('remembers who was added while focused, and forgets on leaving', async () => {
     freshStores('editor')
     const { useUiStore } = await import('@/stores/ui')
