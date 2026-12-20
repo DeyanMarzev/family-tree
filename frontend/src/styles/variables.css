@@ -1,19 +1,20 @@
-/* Light theme (default) */
+/* Light theme (default). Text is at least 4.5:1 against its background,
+   lines and input borders at least 3:1 (WCAG AA). */
 :root,
 [data-theme="light"] {
   --bg-primary: #ffffff;
   --bg-secondary: #f9fafb;
   --bg-tertiary: #f3f4f6;
   --text-primary: #111827;
-  --text-secondary: #6b7280;
-  --text-muted: #9ca3af;
+  --text-secondary: #4b5563;
+  --text-muted: #636b78;
   --border: #e5e7eb;
   --border-strong: #d1d5db;
-  --accent: #6366f1;
-  --accent-hover: #4f46e5;
+  --accent: #4f46e5;
+  --accent-hover: #4338ca;
   --accent-light: #e0e7ff;
-  --danger: #ef4444;
-  --danger-hover: #dc2626;
+  --danger: #dc2626;
+  --danger-hover: #b91c1c;
   --success: #22c55e;
 
   /* Canvas */
@@ -23,9 +24,9 @@
   --card-female: #fce7f3;
   --card-border: #d1d5db;
   --card-text: #111827;
-  --card-subtext: #6b7280;
+  --card-subtext: #5f6672;
   --couple-line: #4b5563;
-  --partner-line: #9ca3af;
+  --partner-line: #80868f;
   --parent-child-line: #4b5563;
   --slot-bg: #e5e7eb;
   --slot-border: #9ca3af;
@@ -33,11 +34,11 @@
   --silhouette-bg: #e5e7eb;
   --silhouette: #9ca3af;
   --timeline-ruler: #d1d5db;
-  --timeline-text: #6b7280;
+  --timeline-text: #5f6672;
   --snap-guide: #f59e0b;
   --stripe-male: #3b82f6;
   --stripe-female: #ec4899;
-  --stripe-unknown: #9ca3af;
+  --stripe-unknown: #80868f;
   --card-deceased: #f1f1ee;
 
   /* Panel */
@@ -57,16 +58,16 @@
   --context-menu-shadow: 0 8px 24px rgba(0,0,0,0.12);
 
   /* Solid buttons with white text (--accent / --danger are for text and lines) */
-  --accent-fill: #6366f1;
-  --accent-fill-hover: #4f46e5;
-  --danger-fill: #ef4444;
-  --danger-fill-hover: #dc2626;
+  --accent-fill: #4f46e5;
+  --accent-fill-hover: #4338ca;
+  --danger-fill: #dc2626;
+  --danger-fill-hover: #b91c1c;
   --on-fill: #ffffff;
-  --input-border: #e5e7eb;
+  --input-border: #878d97;
 
   /* How strongly cards and lines fade when someone is selected (canvas) */
-  --fade-card: 0.25;
-  --fade-line: 0.22;
+  --fade-card: 0.5;
+  --fade-line: 0.45;
 
   /* User roles and error boxes */
   --role-admin-bg: #fef3c7;

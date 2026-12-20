@@ -65,6 +65,10 @@ input, textarea, select {
 input:focus, textarea:focus, select:focus {
   border-color: var(--accent);
 }
+input::placeholder, textarea::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
 
 /* Utility */
 .sr-only {

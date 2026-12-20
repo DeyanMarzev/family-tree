@@ -161,7 +161,7 @@ Names, gender, birth (date, place, source), death (deceased, date, place, source
 
 - Toolbar: add person, search, zoom, 🔒, undo/redo, Save/Discard, and a **⋯** menu with the rest (who is logged in, theme, language, export, import, admin settings, log out). On phones the search box shrinks so everything stays on screen.
 - Search (toolbar): by first, second, third or display name; picking a result pans to the card.
-- Light/dark theme and Bulgarian/English, remembered in the browser. Dark mode is a warm charcoal (`styles/variables.css`) checked against WCAG AA: text at least 6:1 on its background, card borders, lines and input borders at least 3:1. Solid buttons use `--accent-fill` / `--danger-fill` with white text; `--accent` / `--danger` are for text, lines and highlights. Cards and lines fade less when someone is selected in dark mode (`--fade-card`, `--fade-line`) so other names stay readable.
+- Light/dark theme and Bulgarian/English, remembered in the browser. Both themes (`styles/variables.css`) are checked against WCAG AA: text at least 4.5:1 on its background, lines and input borders at least 3:1. Dark mode is a warm charcoal where text is at least 6:1 and card borders also reach 3:1. Solid buttons use `--accent-fill` / `--danger-fill` with white text; `--accent` / `--danger` are for text, lines and highlights. How much cards and lines fade when someone is selected comes from the theme (`--fade-card`, `--fade-line`) so other names stay readable (about 3.3:1).
 - Export (everyone) downloads the JSON file in 2.8.
 
 ---
