@@ -1,5 +1,5 @@
 <template>
-  <div class="detail-panel" :class="{ hidden: !ui.panelOpen }">
+  <div class="detail-panel" :class="{ hidden: !ui.panelOpen || !person }">
     <div class="panel-header">
       <h2>{{ $t('panel.title') }}</h2>
       <button class="panel-close-btn btn" @click="ui.closePanel()">✕</button>

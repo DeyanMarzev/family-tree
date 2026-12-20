@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 
 export const useUiStore = defineStore('ui', () => {
   const theme = ref(localStorage.getItem('theme') || 'light')
@@ -7,6 +7,8 @@ export const useUiStore = defineStore('ui', () => {
   const selectedPersonId = ref(null)
   const selectedPersonIds = ref(new Set())
   const panelOpen = ref(false)
+  // Nobody selected (clicked the empty canvas, Esc, …): the panel closes
+  watch(selectedPersonId, id => { if (!id) panelOpen.value = false }, { flush: 'sync' })
   const zoomLevel = ref(1)
   // Birth-year lines across the canvas. Off: the toolbar button was removed
   // (Dec 2026), and a browser that had it on is switched off here.

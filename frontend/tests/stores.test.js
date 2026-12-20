@@ -254,3 +254,20 @@ describe('moving cards', () => {
     expect(post.body.positions[ids.beta]).toMatchObject({ rx: 0, ry: 40 })
   })
 })
+
+describe('details panel', () => {
+  it('closes when nobody is selected', async () => {
+    freshStores('viewer')
+    const { useUiStore } = await import('@/stores/ui')
+    const ui = useUiStore()
+    ui.selectPerson('p1')
+    expect(ui.panelOpen).toBe(true)
+    ui.clearSelection()
+    await Promise.resolve()
+    expect(ui.panelOpen).toBe(false)
+    // A tap that only highlights doesn't bring it back
+    ui.highlightPerson('p2')
+    await Promise.resolve()
+    expect(ui.panelOpen).toBe(false)
+  })
+})
