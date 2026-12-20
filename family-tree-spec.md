@@ -50,7 +50,7 @@ Field names are the same in the server's API, the website's stores and the expor
 | `dob`, `dod` | dates, see 2.4 |
 | `deceased` | true when they have died, even without a known date |
 | `placeOfBirth`, `placeOfDeath`, `currentResidence` | free text |
-| `coordinates` | `{ lat, lng }` in the API (`coordinatesLat`/`coordinatesLng` when saving); shown as a map link |
+| `coordinates` | `{ lat, lng }` in the API (`coordinatesLat`/`coordinatesLng` when saving); shown as a map link (the field is hidden in the detail panel since Dec 2026; stored values are kept and saved back unchanged) |
 | `birthSource`, `deathSource` | free text: where the fact came from |
 | `notes` | a small, safe Markdown subset (bold, italic, code, links, headings, lists) |
 | `photoUrl`, `photos` | profile photo and gallery; see 2.6 |
@@ -145,7 +145,7 @@ The tree is shown in the **Rows** layout. The older **Free** layout is still in 
 
 ### 3.2 Detail panel
 
-Names, gender, birth (date, place, source), death (deceased, date, place, source), residence and coordinates, parents (with their type), partners (status, dates, place, source), children, siblings, events, photos, notes, and the change history. Viewers see it read-only.
+Names, gender, birth (date, place, source), death (deceased, date, place, source), residence, coordinates (hidden for now), parents (with their type), partners (status, dates, place, source), children, siblings, events, photos, notes, and the change history. Viewers see it read-only.
 
 ### 3.3 Saving and other people's changes
 

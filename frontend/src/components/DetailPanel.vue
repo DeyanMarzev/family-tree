@@ -139,7 +139,7 @@
             :can-edit="auth.canEdit"
             @update:modelValue="dirty = true"
           />
-          <div class="detail-field">
+          <div v-if="SHOW_COORDINATES" class="detail-field">
             <label>{{ $t('panel.coordinates') }}</label>
             <template v-if="auth.canEdit">
               <input
@@ -348,7 +348,10 @@ const dirty = ref(false)
 // Pending profile photo — holds { file, previewUrl } until Save is pressed
 const profilePhotoDraft = ref(null)
 
-// Coordinates are edited as one "lat, lng" text and parsed on save
+// Coordinates are edited as one "lat, lng" text and parsed on save.
+// Hidden for now (Dec 2026): the field isn't shown, but stored coordinates are
+// still loaded and saved back unchanged. Set to true to show it again.
+const SHOW_COORDINATES = false
 const coordsText = ref('')
 const coordsParsed = computed(() => parseCoordinates(coordsText.value))
 const coordsInvalid = computed(() => coordsParsed.value === undefined)
