@@ -11,6 +11,9 @@
         <button class="ctx-item" @click="action('edit')">
           ✏️ {{ $t('contextMenu.editPerson') }}
         </button>
+        <button class="ctx-item" @click="action('focus')">
+          👪 {{ $t('focus.showOnly') }}
+        </button>
         <template v-if="auth.canEdit">
           <button class="ctx-item" @click="action('addFather')">
             👨 {{ $t('contextMenu.addFather') }}

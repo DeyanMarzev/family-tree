@@ -271,3 +271,19 @@ describe('details panel', () => {
     expect(ui.panelOpen).toBe(false)
   })
 })
+
+describe('focus', () => {
+  it('remembers who was added while focused, and forgets on leaving', async () => {
+    freshStores('editor')
+    const { useUiStore } = await import('@/stores/ui')
+    const ui = useUiStore()
+    ui.keepInFocus('x')            // not focusing: nothing to remember
+    expect(ui.focusAdded.size).toBe(0)
+    ui.setFocus('p1')
+    ui.keepInFocus('new1')
+    expect([...ui.focusAdded]).toEqual(['new1'])
+    ui.clearFocus()
+    expect(ui.focusPersonId).toBeNull()
+    expect(ui.focusAdded.size).toBe(0)
+  })
+})

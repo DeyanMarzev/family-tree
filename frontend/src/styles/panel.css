@@ -182,3 +182,9 @@
   background: var(--bg-tertiary);
   color: var(--text-primary);
 }
+
+/* "Family" (Focus) button, beside the close button */
+.panel-focus-btn {
+  margin-left: auto;
+  margin-right: 6px;
+}

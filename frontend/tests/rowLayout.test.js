@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { rowLayout, withOffsets, withoutHidden, lineageOf, assignBusLanes, ROW_CARD_W, ROW_CARD_H, ROW_H } from '@/canvas/rowLayout'
+import { rowLayout, withOffsets, withoutHidden, lineageOf, assignBusLanes, familyOf, addButtonsFor, ROW_CARD_W, ROW_CARD_H, ROW_H } from '@/canvas/rowLayout'
 import { computeHiddenPersonIds } from '@/canvas/connectionRenderer'
 import { initials } from '@/canvas/cardRenderer'
 
@@ -249,6 +249,66 @@ describe('bar heights', () => {
     }
     expect(crossings).toEqual([])
     expect(new Set([left.busY, middle.busY, right.busY]).size).toBe(3)
+  })
+})
+
+describe('focus on one family', () => {
+  // His side: his grandparents gp1+gp2 → his parents dad+mum, his aunt aunt
+  // (with husband uncle, son cousin); his sister sis. Her side: her parents
+  // fil+mil, her brother bil. They married and have a son.
+  const persons = people(
+    ['gp1', 1900, 'male'], ['gp2', 1902, 'female'], ['dad', 1930, 'male'], ['mum', 1932, 'female'],
+    ['aunt', 1934, 'female'], ['uncle', 1933, 'male'], ['cousin', 1960, 'male'],
+    ['he', 1960, 'male'], ['sis', 1962, 'female'],
+    ['fil', 1931, 'male'], ['mil', 1934, 'female'], ['she', 1961, 'female'], ['bil', 1965, 'male'],
+    ['son', 1990, 'male'],
+  )
+  const rels = [
+    partner('gp1', 'gp2'), ...kids('gp1', 'gp2', 'dad', 'aunt'),
+    partner('dad', 'mum'), ...kids('dad', 'mum', 'he', 'sis'),
+    partner('aunt', 'uncle'), ...kids('aunt', 'uncle', 'cousin'),
+    partner('fil', 'mil'), ...kids('fil', 'mil', 'she', 'bil'),
+    partner('he', 'she'), ...kids('he', 'she', 'son'),
+  ]
+
+  it('shows her blood family and their partners, not his side', () => {
+    const { members, blood } = familyOf('she', rels)
+    expect([...blood].sort()).toEqual(['bil', 'fil', 'mil', 'she', 'son'])
+    // He is there as her partner (and their son's father), his family isn't
+    expect([...members].sort()).toEqual(['bil', 'fil', 'he', 'mil', 'she', 'son'])
+  })
+
+  it('reaches cousins through the grandparents', () => {
+    const { members, blood } = familyOf('he', rels)
+    for (const id of ['gp1', 'gp2', 'dad', 'mum', 'aunt', 'cousin', 'sis', 'son']) expect(blood.has(id)).toBe(true)
+    // Partners of the blood family, but not their own families
+    expect(members.has('uncle') && members.has('she')).toBe(true)
+    expect(blood.has('uncle') || members.has('fil') || members.has('bil')).toBe(false)
+  })
+
+  it('offers + buttons for the missing relatives of the blood family', () => {
+    const layout = rowLayout(persons, rels)
+    const { blood } = familyOf('she', rels)
+    const buttons = addButtonsFor(layout, persons, rels, blood)
+    const roles = id => buttons.filter(b => b.personId === id).map(b => b.role).sort()
+    // Her parents have no parents recorded
+    expect(roles('fil').filter(r => r !== 'coupleChild')).toEqual(['father', 'mother'])
+    expect(roles('mil').filter(r => r !== 'coupleChild')).toEqual(['father', 'mother'])
+    // Her unmarried brother: + partner, + child
+    expect(roles('bil')).toEqual(['child', 'partner'])
+    // She has both parents and a partner: nothing of her own...
+    expect(roles('she').filter(r => r !== 'coupleChild')).toEqual([])
+    // ...but each couple gets "+ child", for both partners
+    const couple = buttons.find(b => b.role === 'coupleChild' && [b.personId, b.partnerId].sort().join() === 'fil,mil')
+    expect(couple).toBeTruthy()
+    // Nothing for people outside her blood family (he is only her partner)
+    expect(roles('he').filter(r => r !== 'coupleChild')).toEqual([])
+    // Buttons sit above / below the card they belong to
+    const fil = layout.positions.get('fil')
+    const father = buttons.find(b => b.personId === 'fil' && b.role === 'father')
+    expect(father.y).toBeLessThan(fil.y)
+    expect(father.x).toBeGreaterThan(fil.x)
+    expect(father.x).toBeLessThan(fil.x + ROW_CARD_W)
   })
 })
 

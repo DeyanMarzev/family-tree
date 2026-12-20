@@ -84,6 +84,21 @@ export function useCanvas() {
     { deep: true }
   )
 
+  // Focus on one family: show all of it; leaving, come back to that person
+  watch(
+    () => ui.focusPersonId,
+    (id, previous) => {
+      if (!initialized) return
+      engine.markDirty()
+      if (id) engine.fitAll()
+      else if (previous) engine.panTo(previous)
+    }
+  )
+  watch(
+    () => ui.focusAdded,
+    () => { if (initialized) engine.markDirty() }
+  )
+
   // Watch theme changes — refresh colors (refreshColors already marks dirty)
   watch(
     () => ui.theme,

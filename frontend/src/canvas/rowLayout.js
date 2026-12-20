@@ -766,3 +766,95 @@ export function lineageOf(personId, relationships) {
   }
   return set
 }
+
+/**
+ * The people shown when focusing on someone: their blood family (their
+ * ancestors and everyone descended from those ancestors: parents,
+ * grandparents, brothers and sisters, nieces, cousins...) plus the partners of
+ * all of them and the other parents of their children. Returns
+ * { members, blood }: everyone shown, and the blood family alone.
+ */
+export function familyOf(personId, relationships) {
+  const rels = Array.isArray(relationships) ? relationships : []
+  const parentsOf = new Map(), childrenOf = new Map(), partnersOf = new Map()
+  const push = (map, k, v) => { if (!map.has(k)) map.set(k, []); map.get(k).push(v) }
+  for (const r of rels) {
+    if (r.type === 'partner') {
+      push(partnersOf, r.personA, r.personB)
+      push(partnersOf, r.personB, r.personA)
+    } else if (r.type === 'parent-child') {
+      push(parentsOf, r.personB, r.personA)
+      push(childrenOf, r.personA, r.personB)
+    }
+  }
+  const walk = (start, next) => {
+    const seen = new Set(start)
+    const stack = [...start]
+    while (stack.length) {
+      for (const n of next.get(stack.pop()) || []) {
+        if (!seen.has(n)) { seen.add(n); stack.push(n) }
+      }
+    }
+    return seen
+  }
+  if (!personId) return { members: new Set(), blood: new Set() }
+  const ancestors = walk([personId], parentsOf)
+  const blood = walk([...ancestors], childrenOf)
+  const members = new Set(blood)
+  for (const id of blood) {
+    for (const p of partnersOf.get(id) || []) members.add(p)
+    for (const c of childrenOf.get(id) || []) {
+      for (const p of parentsOf.get(c) || []) members.add(p)
+    }
+  }
+  return { members, blood }
+}
+
+export const ADD_W = 76
+export const ADD_H = 22
+
+/**
+ * The "+" buttons shown while focusing (familyOf), for adding relatives
+ * quickly: "+ father" / "+ mother" above anyone in the blood family who is
+ * missing that parent, "+ child" under each couple, and "+ partner" /
+ * "+ child" under anyone in the blood family without a partner. Each is
+ * { role, personId, partnerId?, x, y } with (x, y) the button's centre;
+ * role is father, mother, partner, child or coupleChild.
+ */
+export function addButtonsFor(layout, persons, relationships, blood) {
+  const pos = layout.positions
+  const parentsOf = new Map(), partnered = new Set()
+  for (const r of relationships || []) {
+    if (r.type === 'parent-child') {
+      if (!parentsOf.has(r.personB)) parentsOf.set(r.personB, [])
+      parentsOf.get(r.personB).push(r.personA)
+    } else if (r.type === 'partner') {
+      partnered.add(r.personA)
+      partnered.add(r.personB)
+    }
+  }
+  const out = []
+  const below = p => p.y + ROW_CARD_H + 6 + ADD_H / 2
+  for (const id of blood) {
+    const p = pos.get(id)
+    if (!p) continue
+    const parents = parentsOf.get(id) || []
+    if (parents.length < 2) {
+      const genders = parents.map(pid => persons.get(pid)?.gender)
+      const above = p.y - 6 - ADD_H / 2
+      if (!genders.includes('male')) out.push({ role: 'father', personId: id, x: p.x + ROW_CARD_W * 0.27, y: above })
+      if (!genders.includes('female')) out.push({ role: 'mother', personId: id, x: p.x + ROW_CARD_W * 0.73, y: above })
+    }
+    if (!partnered.has(id)) {
+      out.push({ role: 'partner', personId: id, x: p.x + ROW_CARD_W * 0.27, y: below(p) })
+      out.push({ role: 'child', personId: id, x: p.x + ROW_CARD_W * 0.73, y: below(p) })
+    }
+  }
+  for (const line of layout.partnerLines) {
+    if (!line.mid || !(blood.has(line.a) || blood.has(line.b))) continue
+    const a = pos.get(line.a), b = pos.get(line.b)
+    if (!a || !b) continue
+    out.push({ role: 'coupleChild', personId: line.a, partnerId: line.b, x: line.mid[0], y: Math.max(below(a), below(b)) })
+  }
+  return out
+}

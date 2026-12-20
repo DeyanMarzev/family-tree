@@ -2,6 +2,12 @@
   <div class="detail-panel" :class="{ hidden: !ui.panelOpen || !person }">
     <div class="panel-header">
       <h2>{{ $t('panel.title') }}</h2>
+      <button
+        v-if="person && ui.focusPersonId !== person.id"
+        class="btn btn-ghost btn-sm panel-focus-btn"
+        :title="$t('focus.showOnlyHint')"
+        @click="ui.setFocus(person.id)"
+      >👪 {{ $t('focus.button') }}</button>
       <button class="panel-close-btn btn" @click="ui.closePanel()">✕</button>
     </div>
 

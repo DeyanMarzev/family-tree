@@ -7,7 +7,7 @@
 // their ancestors and descendants are drawn in the accent colour and the rest
 // fade.
 
-import { pairKey } from './rowLayout.js'
+import { pairKey, ADD_W, ADD_H } from './rowLayout.js'
 
 const TOGGLE_R = 8   // screen pixels
 const FADED = 0.22
@@ -134,4 +134,31 @@ function familyPath(ctx, f, drops, loose) {
     ctx.moveTo(d.x, f.busY)
     ctx.lineTo(d.x, d.y)
   }
+}
+
+/**
+ * The "+" buttons for adding relatives while focusing (addButtonsFor), drawn
+ * as small dashed pills. labels maps a role to its text.
+ */
+export function drawAddButtons(ctx, buttons, colors, scale, labels) {
+  const lw = px => px / scale
+  ctx.save()
+  ctx.font = '600 11px sans-serif'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  for (const b of buttons) {
+    const x = b.x - ADD_W / 2, y = b.y - ADD_H / 2
+    ctx.beginPath()
+    ctx.roundRect(x, y, ADD_W, ADD_H, ADD_H / 2)
+    ctx.fillStyle = colors.bg
+    ctx.fill()
+    ctx.setLineDash([lw(4), lw(3)])
+    ctx.lineWidth = lw(1.2)
+    ctx.strokeStyle = colors.accent
+    ctx.stroke()
+    ctx.setLineDash([])
+    ctx.fillStyle = colors.accent
+    ctx.fillText(`+ ${labels[b.role] ?? ''}`, b.x, b.y + 0.5)
+  }
+  ctx.restore()
 }

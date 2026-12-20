@@ -26,6 +26,12 @@
       <!-- Detail panel -->
       <DetailPanel @navigate="onNavigate" />
 
+      <!-- Focus: only one family is shown -->
+      <div v-if="focusPerson" class="focus-bar" :class="{ 'beside-panel': panelShowing }" role="status">
+        <span>{{ $t('focus.showing', { name: displayName(focusPerson) }) }}</span>
+        <button class="btn btn-ghost btn-sm" @click="ui.clearFocus()">{{ $t('focus.showAll') }}</button>
+      </div>
+
       <!-- Canvas -->
       <TreeCanvas
         ref="treeCanvasRef"
@@ -43,7 +49,7 @@
 </template>
 
 <script setup>
-import { ref, watch, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useFamilyStore } from '@/stores/family'
@@ -51,6 +57,8 @@ import { useLayoutStore } from '@/stores/layout'
 import { useUiStore } from '@/stores/ui'
 import { useChangesStore } from '@/stores/changes'
 import { isCardDragging, engineEvents } from '@/canvas/engine.js'
+import { displayName } from '@/canvas/cardRenderer.js'
+import { familyOf } from '@/canvas/rowLayout.js'
 import { autoArrange } from '@/canvas/layout.js'
 
 import LoginScreen from '@/components/LoginScreen.vue'
@@ -118,11 +126,16 @@ onMounted(() => window.addEventListener('beforeunload', onBeforeUnload))
 onUnmounted(() => window.removeEventListener('beforeunload', onBeforeUnload))
 
 // Keyboard shortcuts: Ctrl/⌘+Z undo, Ctrl/⌘+Shift+Z or Ctrl+Y redo,
-// A toggles arrange mode, Esc leaves it (admins and editors). Ignored while typing.
+// A toggles arrange mode, Esc leaves it (admins and editors); otherwise Esc
+// leaves Focus (everyone). Ignored while typing.
 function onKeydown(e) {
   const el = e.target
   if (el instanceof HTMLElement &&
       (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))) return
+  if (e.key === 'Escape' && !ui.arrangeMode && ui.focusPersonId) {
+    ui.clearFocus()
+    return
+  }
   if (!auth.canEdit) return
 
   const mod = e.ctrlKey || e.metaKey
@@ -189,13 +202,42 @@ function onZoomIn() { treeCanvasRef.value?.zoomIn() }
 function onZoomOut() { treeCanvasRef.value?.zoomOut() }
 function onFitAll() { treeCanvasRef.value?.fitAll() }
 
+// The details panel is open on someone (it hides itself otherwise)
+const panelShowing = computed(() => ui.panelOpen && family.persons.has(ui.selectedPersonId))
+
+// The focused person, while only their family is shown
+const focusPerson = computed(() => (ui.focusPersonId && family.persons.get(ui.focusPersonId)) || null)
+// Their family stops showing if they are deleted
+watch(() => ui.focusPersonId && !focusPerson.value, gone => { if (gone) ui.clearFocus() })
+
 function onNavigate(personId) {
+  // Someone outside the focused family: show everyone again
+  if (ui.focusPersonId && !ui.focusAdded.has(personId) &&
+      !familyOf(ui.focusPersonId, family.relationships).members.has(personId)) {
+    ui.clearFocus()
+  }
   treeCanvasRef.value?.panToPerson(personId)
 }
 
 function onPersonAdded(personId) {
+  ui.keepInFocus(personId)
   treeCanvasRef.value?.panToPerson(personId)
 }
+
+// "+" buttons while focusing: add a father, mother, partner or child
+async function onAddRelative({ role, personId, partnerId }) {
+  if (role === 'coupleChild') {
+    const child = await family.createAndLink(personId, 'child')
+    await family.addRelationship({ type: 'parent-child', personA: partnerId, personB: child.id })
+    ui.keepInFocus(child.id)
+    ui.selectPerson(child.id)
+    treeCanvasRef.value?.panToPerson(child.id)
+  } else {
+    await addAndLink(personId, role)
+  }
+}
+onMounted(() => engineEvents.on('add-relative', onAddRelative))
+onUnmounted(() => engineEvents.off('add-relative', onAddRelative))
 
 function onContextMenu() {}
 function onCardClick() {}
@@ -233,6 +275,9 @@ async function onContextMenuAction({ type, personId, x, y }) {
     case 'toggleCollapse':
       layout.toggleCollapse(ui.currentUserId, personId)
       break
+    case 'focus':
+      ui.setFocus(personId)
+      break
     case 'delete':
       ui.showConfirm('deletePerson', async () => {
         await family.deletePerson(personId)
@@ -245,6 +290,7 @@ async function onContextMenuAction({ type, personId, x, y }) {
       const worldY = (y - transform.y) / transform.scale
       const newPerson = await family.createPerson({})
       layout.setPosition(newPerson.id, worldX, worldY)
+      ui.keepInFocus(newPerson.id)
       ui.selectPerson(newPerson.id)
       break
     }
@@ -290,6 +336,7 @@ async function addAndLink(existingPersonId, role) {
 
   const newPerson = await family.createAndLink(existingPersonId, role)
   layout.setPosition(newPerson.id, newX, newY)
+  ui.keepInFocus(newPerson.id)
   ui.selectPerson(newPerson.id)
   treeCanvasRef.value?.panToPerson(newPerson.id)
 }
@@ -352,5 +399,43 @@ async function onLinkPersonSelected(selectedId) {
   display: flex;
   overflow: hidden;
   position: relative;
+}
+
+/* Floats over the top of the tree, so the tree doesn't move */
+.focus-bar {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 8px 6px 16px;
+  border-radius: 999px;
+  background: var(--panel-bg);
+  border: 1px solid var(--accent);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
+  font-size: 13px;
+  white-space: nowrap;
+  max-width: calc(100% - 24px);
+}
+
+.focus-bar span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* With the details panel open, centred over the tree beside it */
+.focus-bar.beside-panel {
+  left: calc(var(--panel-width) + (100% - var(--panel-width)) / 2);
+  max-width: calc(100% - var(--panel-width) - 24px);
+}
+
+/* On phones the panel covers the screen */
+@media (max-width: 767px) {
+  .focus-bar.beside-panel {
+    display: none;
+  }
 }
 </style>

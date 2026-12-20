@@ -281,5 +281,16 @@
       "other": "Other"
     },
     "historyLabel": "Event"
+  },
+  "focus": {
+    "showOnly": "Show only this family",
+    "showOnlyHint": "Show only this person's family: their parents, grandparents, brothers and sisters, cousins and everyone's partners. The rest of the tree is hidden until you leave (Esc).",
+    "button": "Family",
+    "showing": "Showing only {name}'s family",
+    "showAll": "Show everyone",
+    "addFather": "Father",
+    "addMother": "Mother",
+    "addPartner": "Partner",
+    "addChild": "Child"
   }
 }

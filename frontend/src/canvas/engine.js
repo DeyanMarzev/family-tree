@@ -2,8 +2,9 @@
 
 import { drawCard, drawCompactCard, CARD_W, CARD_H, setImageLoadCallback } from './cardRenderer.js'
 import { drawConnections, computeHiddenPersonIds } from './connectionRenderer.js'
-import { rowLayout, withOffsets, withoutHidden, lineageOf, ROW_CARD_W, ROW_CARD_H } from './rowLayout.js'
-import { drawRowConnections } from './rowConnections.js'
+import { rowLayout, withOffsets, withoutHidden, lineageOf, familyOf, addButtonsFor, ROW_CARD_W, ROW_CARD_H, ADD_W, ADD_H } from './rowLayout.js'
+import { drawRowConnections, drawAddButtons } from './rowConnections.js'
+import { i18n } from '@/i18n'
 import { dateYear } from '@/utils/dates'
 
 const MIN_SCALE = 0.1
@@ -50,6 +51,7 @@ function cardH() { return isRows() ? ROW_CARD_H : CARD_H }
 // applied on top of it each frame.
 let rowCache = null
 let lastRowLayout = null
+let lastFocus = null   // familyOf() of the focused person, while focusing
 export function invalidateLayout() {
   rowCache = null
   markDirty()
@@ -67,6 +69,15 @@ function getRowLayout() {
   const memo = new Map()
   for (const person of familyStore.persons.values()) {
     if (isHiddenByPersonCollapse(person.id, collapsed, memo)) hidden.add(person.id)
+  }
+  // Focus: everyone outside the family is hidden where they stand
+  const focusId = uiStore?.focusPersonId
+  lastFocus = focusId && familyStore.persons.has(focusId) ? familyOf(focusId, familyStore.relationships) : null
+  if (lastFocus) {
+    const added = uiStore.focusAdded
+    for (const id of familyStore.persons.keys()) {
+      if (!lastFocus.members.has(id) && !added.has(id)) hidden.add(id)
+    }
   }
   lastRowLayout = withoutHidden(withOffsets(rowCache, layoutStore?.getRowOffsets()), hidden)
   return lastRowLayout
@@ -90,6 +101,7 @@ const DOUBLE_TAP_MS = 350
 
 // Cached each frame from connection renderer
 let coupleToggleAreas = []
+let addButtons = []    // "+" buttons while focusing (rowLayout.js addButtonsFor)
 let hiddenPersonIds = new Set()
 
 // Effective positions used for the last rendered frame — kept in sync with render()
@@ -213,6 +225,7 @@ export function render() {
   }
 
   if (familyStore) {
+    addButtons = []
     hiddenPersonIds = computeHiddenPersonIds(familyStore.relationships, collapsedCouplesSet)
   }
 
@@ -269,6 +282,17 @@ function renderRows(positions, collapsedCouplesSet) {
     const isSelected = uiStore?.selectedPersonId === id || selected?.has(id)
     drawCompactCard(ctx, person, pos, colors, transform.scale, isSelected,
       !!lineage && !lineage.has(id), ROW_CARD_W, ROW_CARD_H)
+  }
+  // While focusing, editors get "+" buttons for adding relatives
+  addButtons = []
+  if (lastFocus && (authStore?.canEdit ?? false) && transform.scale >= 0.35 && !uiStore?.arrangeMode) {
+    const blood = new Set([...lastFocus.blood].filter(id => positions.has(id)))
+    addButtons = addButtonsFor(layout, familyStore.persons, familyStore.relationships, blood)
+    const t = i18n.global.t
+    drawAddButtons(ctx, addButtons, colors, transform.scale, {
+      father: t('focus.addFather'), mother: t('focus.addMother'), partner: t('focus.addPartner'),
+      child: t('focus.addChild'), coupleChild: t('focus.addChild'),
+    })
   }
 }
 
@@ -546,10 +570,18 @@ export function screenToWorld(sx, sy) {
 
 /**
  * Hit test at screen coordinates.
- * Returns { type: 'card', personId } | { type: 'coupleToggle', coupleKey } | null
+ * Returns { type: 'card', personId } | { type: 'coupleToggle', coupleKey } |
+ * { type: 'add', button } | null
  */
 export function hitTest(sx, sy) {
   const world = screenToWorld(sx, sy)
+
+  // "+" buttons (while focusing) are drawn on top of everything
+  for (const b of addButtons) {
+    if (Math.abs(world.x - b.x) <= ADD_W / 2 && Math.abs(world.y - b.y) <= ADD_H / 2) {
+      return { type: 'add', button: b }
+    }
+  }
 
   // Check couple toggle areas first (they sit on top of the line)
   for (const area of coupleToggleAreas) {
@@ -624,16 +656,22 @@ export function fitAll() {
   }
   if (!isFinite(minX)) return
   const margin = 60
-  const cssW = canvas.clientWidth
+  // The details panel floats over the left of the tree: fit beside it
+  // (on phones it covers everything, so ignore it there)
+  const panelW = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--panel-width')) || 0
+  const panelShowing = uiStore.panelOpen && familyStore.persons.has(uiStore.selectedPersonId)
+  const left = panelShowing && canvas.clientWidth > 767 ? panelW : 0
+  const cssW = canvas.clientWidth - left
   const cssH = canvas.clientHeight
+  // Never beyond 100%: a small tree (or one focused family) stays card-sized
   const newScale = Math.min(
     (cssW - margin * 2) / (maxX - minX),
     (cssH - margin * 2) / (maxY - minY),
-    MAX_SCALE
+    1
   )
   // Centre the tree in whichever direction it doesn't fill
   transform.scale = newScale
-  transform.x = (cssW - (maxX - minX) * newScale) / 2 - minX * newScale
+  transform.x = left + (cssW - (maxX - minX) * newScale) / 2 - minX * newScale
   transform.y = (cssH - (maxY - minY) * newScale) / 2 - minY * newScale
   emitZoomIfChanged()
   markDirty()
@@ -701,6 +739,11 @@ function startPan(sx, sy) {
 
 function handleDown(sx, sy, shiftKey, isTouchHighlightOnly, altKey = false) {
   const hit = hitTest(sx, sy)
+
+  if (hit?.type === 'add') {
+    engineEvents.emit('add-relative', hit.button)
+    return
+  }
 
   if (hit?.type === 'coupleToggle') {
     const userId = uiStore?.currentUserId || 'default'

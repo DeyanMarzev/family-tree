@@ -24,6 +24,11 @@ export const useUiStore = defineStore('ui', () => {
   // Dec 2026, once cards could be moved in Rows).
   const layoutMode = ref('rows')
   localStorage.removeItem('layoutMode')
+  // Focus: only this person's family is shown (canvas/rowLayout.js familyOf),
+  // everyone else is hidden where they stand. Just for this browser tab.
+  // focusAdded: people added while focused, shown even if not linked yet.
+  const focusPersonId = ref(null)
+  const focusAdded = ref(new Set())
   // Error from the admin's Save (shown under the toolbar until dismissed)
   const saveError = ref('')
   const contextMenu = ref({ visible: false, x: 0, y: 0, personId: null })
@@ -96,6 +101,18 @@ export const useUiStore = defineStore('ui', () => {
     arrangeMode.value = !arrangeMode.value
   }
 
+  function setFocus(id) {
+    focusPersonId.value = id || null
+    focusAdded.value = new Set()
+  }
+
+  function clearFocus() { setFocus(null) }
+
+  function keepInFocus(id) {
+    if (!focusPersonId.value || !id) return
+    focusAdded.value = new Set([...focusAdded.value, id])
+  }
+
   function clearSelection() {
     selectedPersonId.value = null
     selectedPersonIds.value = new Set()
@@ -144,6 +161,11 @@ export const useUiStore = defineStore('ui', () => {
     toggleTimeline,
     arrangeMode,
     layoutMode,
+    focusPersonId,
+    focusAdded,
+    setFocus,
+    clearFocus,
+    keepInFocus,
     saveError,
     setArrangeMode,
     toggleArrangeMode,
