@@ -65,22 +65,22 @@
 }
 
 .toolbar-btn.btn-add {
-  background: var(--accent);
-  color: white;
+  background: var(--accent-fill);
+  color: var(--on-fill);
   font-weight: 600;
 }
 .toolbar-btn.btn-add:hover {
-  background: var(--accent-hover);
+  background: var(--accent-fill-hover);
 }
 
 /* Save button lights up while the admin has unsaved changes */
 .toolbar-btn.btn-save.dirty {
-  background: var(--accent);
-  color: white;
+  background: var(--accent-fill);
+  color: var(--on-fill);
   font-weight: 600;
 }
 .toolbar-btn.btn-save.dirty:hover:not(:disabled) {
-  background: var(--accent-hover);
+  background: var(--accent-fill-hover);
 }
 
 .zoom-display {

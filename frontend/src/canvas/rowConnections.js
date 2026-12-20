@@ -10,7 +10,6 @@
 import { pairKey, ADD_W, ADD_H } from './rowLayout.js'
 
 const TOGGLE_R = 8   // screen pixels
-const FADED = 0.22
 
 /**
  * @param {CanvasRenderingContext2D} ctx
@@ -36,7 +35,7 @@ export function drawRowConnections(ctx, layout, relationships, colors, scale, co
     ctx.strokeStyle = colors.parentChildLine
     ctx.lineWidth = lw(1.5)
     ctx.setLineDash(f.dashed ? DASH : [])
-    if (lineage) ctx.globalAlpha = FADED
+    if (lineage) ctx.globalAlpha = colors.fadeLine ?? 0.22
     familyPath(ctx, f, f.drops, f.loose)
     ctx.stroke()
     if (lit.length || litLoose.length) {
@@ -56,7 +55,7 @@ export function drawRowConnections(ctx, layout, relationships, colors, scale, co
     ctx.strokeStyle = p.past ? colors.partnerLine : colors.coupleLineColor
     ctx.lineWidth = lw(p.past ? 1.5 : 2.5)
     ctx.setLineDash(p.past ? DASH : [])
-    if (lineage && !lit) ctx.globalAlpha = FADED
+    if (lineage && !lit) ctx.globalAlpha = colors.fadeLine ?? 0.22
     polyline(ctx, p.points)
     ctx.stroke()
     ctx.restore()
@@ -84,16 +83,16 @@ export function drawRowConnections(ctx, layout, relationships, colors, scale, co
     const [mx, my] = p.mid
     const collapsed = collapsedCouples?.has(p.coupleKey) ?? false
     ctx.save()
-    if (lineage && !(inLine(p.a) && inLine(p.b))) ctx.globalAlpha = FADED
+    if (lineage && !(inLine(p.a) && inLine(p.b))) ctx.globalAlpha = colors.fadeLine ?? 0.22
     ctx.beginPath()
     ctx.arc(mx, my, r, 0, Math.PI * 2)
-    ctx.fillStyle = collapsed ? colors.accent : colors.cardDefault
+    ctx.fillStyle = collapsed ? (colors.accentFill || colors.accent) : colors.cardDefault
     ctx.fill()
     ctx.strokeStyle = colors.accent
     ctx.lineWidth = lw(1.5)
     ctx.setLineDash([])
     ctx.stroke()
-    ctx.fillStyle = collapsed ? '#ffffff' : colors.accent
+    ctx.fillStyle = collapsed ? (colors.onFill || '#ffffff') : colors.accent
     ctx.font = `bold ${r * 1.2}px sans-serif`
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'

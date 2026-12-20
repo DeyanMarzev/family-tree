@@ -206,7 +206,7 @@ export function drawCompactCard(ctx, person, pos, colors, scale, isSelected, fad
     : person.gender === 'female' ? colors.cardFemale : colors.silhouetteBg
 
   ctx.save()
-  if (faded) ctx.globalAlpha = 0.25
+  if (faded) ctx.globalAlpha = colors.fadeCard ?? 0.25
 
   if (isSelected) {
     ctx.shadowColor = colors.accent

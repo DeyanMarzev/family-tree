@@ -179,6 +179,11 @@ export function refreshColors() {
     stripeFemale: g('--stripe-female') || '#ec4899',
     stripeUnknown: g('--stripe-unknown') || '#9ca3af',
     cardDeceased: g('--card-deceased') || '#f3f4f6',
+    accentFill: g('--accent-fill') || '#6366f1',
+    onFill: g('--on-fill') || '#ffffff',
+    // How much of a faded card / line still shows when someone is selected
+    fadeCard: parseFloat(g('--fade-card')) || 0.25,
+    fadeLine: parseFloat(g('--fade-line')) || 0.22,
   }
 }
 

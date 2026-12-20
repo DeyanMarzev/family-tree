@@ -448,8 +448,8 @@ async function onLinkPersonSelected(selectedId) {
   align-items: center;
   gap: 12px;
   padding: 8px 16px;
-  background: var(--danger);
-  color: #fff;
+  background: var(--danger-fill);
+  color: var(--on-fill);
   font-size: 13px;
 }
 

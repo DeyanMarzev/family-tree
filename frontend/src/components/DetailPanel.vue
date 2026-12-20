@@ -651,7 +651,7 @@ async function unlinkPerson(relatedId, role) {
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--accent-fill);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -709,8 +709,8 @@ async function unlinkPerson(relatedId, role) {
 }
 
 .unlink-btn:hover {
-  background: var(--danger);
-  color: white;
+  background: var(--danger-fill);
+  color: var(--on-fill);
 }
 
 .notes-title {

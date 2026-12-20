@@ -115,7 +115,7 @@ onUnmounted(() => document.removeEventListener('mousedown', onDocClick))
   padding: 6px 10px;
   font-size: 13px;
   background: var(--bg-tertiary);
-  border: 1px solid var(--border);
+  border: 1px solid var(--input-border);
   border-radius: 7px;
   color: var(--text-primary);
   transition: border-color 0.15s, width 0.2s;

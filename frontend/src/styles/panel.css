@@ -125,8 +125,8 @@
 }
 
 .person-link:hover {
-  background: var(--accent);
-  color: white;
+  background: var(--accent-fill);
+  color: var(--on-fill);
 }
 
 .person-links-list {
@@ -150,11 +150,11 @@
 }
 
 .btn-primary {
-  background: var(--accent);
-  color: white;
+  background: var(--accent-fill);
+  color: var(--on-fill);
 }
 .btn-primary:hover {
-  background: var(--accent-hover);
+  background: var(--accent-fill-hover);
 }
 
 .btn-secondary {
@@ -167,11 +167,11 @@
 }
 
 .btn-danger {
-  background: var(--danger);
-  color: white;
+  background: var(--danger-fill);
+  color: var(--on-fill);
 }
 .btn-danger:hover {
-  background: var(--danger-hover);
+  background: var(--danger-fill-hover);
 }
 
 .btn-ghost {

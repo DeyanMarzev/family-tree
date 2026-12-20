@@ -301,8 +301,8 @@ onMounted(load)
 .admin-error {
   margin: 12px 24px 0;
   padding: 8px 12px;
-  background: #fee2e2;
-  color: #b91c1c;
+  background: var(--error-bg);
+  color: var(--error-text);
   border-radius: 8px;
   font-size: 13px;
   flex-shrink: 0;
@@ -359,9 +359,9 @@ onMounted(load)
   letter-spacing: 0.04em;
 }
 
-.role-admin   { background: #fef3c7; color: #92400e; }
-.role-editor  { background: #dbeafe; color: #1e40af; }
-.role-viewer  { background: #f3f4f6; color: #374151; }
+.role-admin   { background: var(--role-admin-bg); color: var(--role-admin-text); }
+.role-editor  { background: var(--role-editor-bg); color: var(--role-editor-text); }
+.role-viewer  { background: var(--role-viewer-bg); color: var(--role-viewer-text); }
 
 .admin-user-actions {
   display: flex;
@@ -393,7 +393,7 @@ onMounted(load)
 .admin-input {
   flex: 1;
   padding: 6px 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--input-border);
   border-radius: 6px;
   background: var(--bg-primary);
   color: var(--text-primary);
@@ -462,13 +462,14 @@ onMounted(load)
 
 .btn-danger {
   background: transparent;
-  border: 1px solid #ef4444;
-  color: #ef4444;
+  border: 1px solid var(--danger);
+  color: var(--danger);
 }
 
 .btn-danger:hover:not(:disabled) {
-  background: #ef4444;
-  color: white;
+  background: var(--danger-fill);
+  border-color: var(--danger-fill);
+  color: var(--on-fill);
 }
 
 .btn-danger:disabled {

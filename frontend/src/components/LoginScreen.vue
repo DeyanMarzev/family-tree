@@ -107,7 +107,7 @@ async function handleLogin() {
 .login-field input {
   width: 100%;
   padding: 8px 12px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--input-border);
   border-radius: 8px;
   background: var(--bg-secondary);
   color: var(--text-primary);

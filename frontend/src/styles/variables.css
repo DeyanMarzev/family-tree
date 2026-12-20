@@ -55,60 +55,103 @@
   --modal-overlay: rgba(0,0,0,0.4);
   --context-menu-bg: #ffffff;
   --context-menu-shadow: 0 8px 24px rgba(0,0,0,0.12);
+
+  /* Solid buttons with white text (--accent / --danger are for text and lines) */
+  --accent-fill: #6366f1;
+  --accent-fill-hover: #4f46e5;
+  --danger-fill: #ef4444;
+  --danger-fill-hover: #dc2626;
+  --on-fill: #ffffff;
+  --input-border: #e5e7eb;
+
+  /* How strongly cards and lines fade when someone is selected (canvas) */
+  --fade-card: 0.25;
+  --fade-line: 0.22;
+
+  /* User roles and error boxes */
+  --role-admin-bg: #fef3c7;
+  --role-admin-text: #92400e;
+  --role-editor-bg: #dbeafe;
+  --role-editor-text: #1e40af;
+  --role-viewer-bg: #f3f4f6;
+  --role-viewer-text: #374151;
+  --error-bg: #fee2e2;
+  --error-text: #b91c1c;
 }
 
-/* Dark theme */
+/* Dark theme: warm charcoal. Text is at least 6:1 against its background,
+   card borders, lines and input borders at least 3:1 (WCAG AA). */
 [data-theme="dark"] {
-  --bg-primary: #1f2937;
-  --bg-secondary: #111827;
-  --bg-tertiary: #374151;
-  --text-primary: #f9fafb;
-  --text-secondary: #9ca3af;
-  --text-muted: #6b7280;
-  --border: #374151;
-  --border-strong: #4b5563;
-  --accent: #818cf8;
-  --accent-hover: #6366f1;
-  --accent-light: #312e81;
-  --danger: #f87171;
-  --danger-hover: #ef4444;
-  --success: #4ade80;
+  --bg-primary: #1e1c1a;
+  --bg-secondary: #161514;
+  --bg-tertiary: #2c2926;
+  --text-primary: #f5f3f0;
+  --text-secondary: #cbc5bf;
+  --text-muted: #a39c95;
+  --border: #34302c;
+  --border-strong: #57514b;
+  --accent: #a5b4fc;
+  --accent-hover: #c7d2fe;
+  --accent-light: #2e2b52;
+  --danger: #fca5a5;
+  --danger-hover: #fecaca;
+  --success: #86efac;
 
   /* Canvas */
-  --canvas-bg: #1a1f2e;
-  --card-default: #1f2937;
-  --card-male: #1e3a5f;
-  --card-female: #3d1a2e;
-  --card-border: #4b5563;
-  --card-text: #f9fafb;
-  --card-subtext: #9ca3af;
-  --couple-line: #9ca3af;
-  --partner-line: #6b7280;
-  --parent-child-line: #9ca3af;
-  --slot-bg: #374151;
-  --slot-border: #6b7280;
-  --photo-border: #4b5563;
-  --silhouette-bg: #374151;
-  --silhouette: #6b7280;
-  --timeline-ruler: #374151;
-  --stripe-male: #60a5fa;
-  --stripe-female: #f472b6;
-  --stripe-unknown: #6b7280;
-  --card-deceased: #182030;
-  --timeline-text: #6b7280;
+  --canvas-bg: #131211;
+  --card-default: #262320;
+  --card-male: #1f2a3a;
+  --card-female: #3a1f2c;
+  --card-border: #6b645d;
+  --card-text: #f5f3f0;
+  --card-subtext: #b5aea7;
+  --couple-line: #b5aea7;
+  --partner-line: #857e77;
+  --parent-child-line: #9a938c;
+  --slot-bg: #2c2926;
+  --slot-border: #6b645d;
+  --photo-border: #6b645d;
+  --silhouette-bg: #34302c;
+  --silhouette: #857e77;
+  --timeline-ruler: #34302c;
+  --timeline-text: #a39c95;
   --snap-guide: #fbbf24;
+  --stripe-male: #6ea8fe;
+  --stripe-female: #f17fb6;
+  --stripe-unknown: #857e77;
+  --card-deceased: #1d1b19;
 
   /* Panel */
-  --panel-bg: #1f2937;
-  --panel-shadow: 0 4px 24px rgba(0,0,0,0.4);
+  --panel-bg: #1e1c1a;
+  --panel-shadow: 0 4px 24px rgba(0,0,0,0.5);
 
   /* Toolbar */
-  --toolbar-bg: #1f2937;
-  --toolbar-border: #374151;
+  --toolbar-bg: #1e1c1a;
+  --toolbar-border: #34302c;
 
-  /* Overlays */
-  --modal-bg: #1f2937;
-  --modal-overlay: rgba(0,0,0,0.6);
-  --context-menu-bg: #1f2937;
-  --context-menu-shadow: 0 8px 24px rgba(0,0,0,0.4);
+  /* Overlays: menus sit a step lighter than the panel */
+  --modal-bg: #1e1c1a;
+  --modal-overlay: rgba(0,0,0,0.65);
+  --context-menu-bg: #24211e;
+  --context-menu-shadow: 0 8px 24px rgba(0,0,0,0.5);
+
+  --accent-fill: #4f46e5;
+  --accent-fill-hover: #4338ca;
+  --danger-fill: #dc2626;
+  --danger-fill-hover: #b91c1c;
+  --on-fill: #ffffff;
+  --input-border: #8a827a;
+
+  /* Faded names stay readable (3.3:1) on the dark canvas */
+  --fade-card: 0.4;
+  --fade-line: 0.36;
+
+  --role-admin-bg: #3d2f12;
+  --role-admin-text: #fcd34d;
+  --role-editor-bg: #1e2a44;
+  --role-editor-text: #93c5fd;
+  --role-viewer-bg: #34302c;
+  --role-viewer-text: #d6d3d1;
+  --error-bg: #3b1515;
+  --error-text: #fca5a5;
 }
