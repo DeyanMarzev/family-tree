@@ -68,7 +68,12 @@ describe('how two people are related', () => {
   it('partners and step-parents', () => {
     expect(both('wendy', 'tom')).toEqual(['Wendy is Tom\'s wife.', 'Wendy е съпруга на Tom.'])
     expect(both('eve', 'dan')).toEqual(['Eve is Dan\'s ex-wife.', 'Eve е бивша съпруга на Dan.'])
-    expect(both('eve', 'tom')).toEqual(['Eve is Tom\'s stepmother.', 'Eve е мащеха на Tom.'])
+    // Dan's wife now is Hal's stepmother; his former wife is just that
+    expect(both('mary', 'hal')).toEqual(['Mary is Hal\'s stepmother.', 'Mary е мащеха на Hal.'])
+    expect(both('eve', 'tom')).toEqual([
+      'Eve is the ex-wife of Dan, Tom\'s father.',
+      'Eve е бивша съпруга на Dan, бащата на Tom.',
+    ])
     expect(both('ste', 'hal')).toEqual(['Ste is Hal\'s stepfather.', 'Ste е пастрок на Hal.'])
     expect(both('hal', 'ste')).toEqual(['Hal is Ste\'s stepson.', 'Hal е доведен син на Ste.'])
   })
@@ -94,13 +99,32 @@ describe('how two people are related', () => {
     ])
   })
 
-  it('further away: related by marriage, or not at all', () => {
+  it('further away: a chain of one-word steps, naming each person', () => {
+    expect(both('wes', 'carl')).toEqual([
+      'Wes is the brother-in-law of Tom, Carl\'s cousin.',
+      'Wes е шурей на Tom, братовчеда на Carl.',
+    ])
+    expect(both('walt', 'carl')[1]).toBe('Walt е тъст на Tom, братовчеда на Carl.')
+    // The fewest steps win: through Wes's nephew rather than his sister's husband
+    expect(both('wes', 'cara')).toEqual([
+      'Wes is the uncle of Kid, Cara\'s second cousin.',
+      'Wes е вуйчо на Kid, втория братовчед на Cara.',
+    ])
+    expect(both('walt', 'cara')[1]).toBe('Walt е дядо на Kid, втория братовчед на Cara.')
+    // Three steps
+    expect(both('eve', 'cara')).toEqual([
+      'Eve is the ex-wife of Dan, the brother of Alice, Cara\'s grandmother.',
+      'Eve е бивша съпруга на Dan, брата на Alice, бабата на Cara.',
+    ])
     const r = relate('wes', 'carl', rels)
-    expect(r.kind).toBe('marriage')
+    expect(r.kind).toBe('chain')
     expect(r.path[0]).toBe('wes')
     expect(r.path[r.path.length - 1]).toBe('carl')
-    expect(both('wes', 'carl')[1]).toBe('Wes и Carl са роднини по сватовство.')
+  })
+
+  it('not connected, or the same person', () => {
     expect(relate('nobody', 'tom', rels).kind).toBe('none')
+    expect(both('nobody', 'tom')[1]).toBe('Nobody и Tom не са свързани в дървото.')
     expect(relate('tom', 'tom', rels).kind).toBe('same')
   })
 
