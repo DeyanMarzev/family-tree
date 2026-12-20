@@ -15,6 +15,19 @@ class PositionEntry(BaseModel):
     x: float = 0
     y: float = 0
     dy: float = 0   # vertical offset from the birth-year line
+    # How far the card was dragged from its place in the automatic Rows
+    # layout. Left out (older clients): the stored value is kept.
+    rx: Optional[float] = None
+    ry: Optional[float] = None
+
+
+def position_out(row) -> dict:
+    """A stored position as sent to the website; the Rows offset only when set."""
+    out = {"x": row["position_x"], "y": row["position_y"], "dy": row["offset_y"]}
+    if row["row_dx"] or row["row_dy"]:
+        out["rx"] = row["row_dx"]
+        out["ry"] = row["row_dy"]
+    return out
 
 
 class LayoutBatch(BaseModel):
@@ -45,6 +58,12 @@ def write_positions(db, canonical_id: str, positions: Dict[str, PositionEntry]) 
             """,
             (canonical_id, pid, pos.x, pos.y, pos.dy),
         )
+        if pos.rx is not None or pos.ry is not None:
+            db.execute(
+                "UPDATE user_layouts SET row_dx = COALESCE(?, row_dx), row_dy = COALESCE(?, row_dy)"
+                " WHERE user_id = ? AND person_id = ?",
+                (pos.rx, pos.ry, canonical_id, pid),
+            )
 
 
 def canonical_admin_id(db) -> str:
@@ -63,13 +82,16 @@ def hand_over_positions(db, from_id: str | None, to_id: str | None) -> None:
         return
     db.execute(
         """
-        INSERT INTO user_layouts (user_id, person_id, position_x, position_y, offset_y, has_position)
-        SELECT ?, person_id, position_x, position_y, offset_y, 1
+        INSERT INTO user_layouts
+            (user_id, person_id, position_x, position_y, offset_y, row_dx, row_dy, has_position)
+        SELECT ?, person_id, position_x, position_y, offset_y, row_dx, row_dy, 1
         FROM user_layouts WHERE user_id = ? AND has_position = 1
         ON CONFLICT(user_id, person_id) DO UPDATE SET
             position_x = excluded.position_x,
             position_y = excluded.position_y,
             offset_y = excluded.offset_y,
+            row_dx = excluded.row_dx,
+            row_dy = excluded.row_dy,
             has_position = 1
         """,
         (to_id, from_id),
@@ -84,7 +106,7 @@ def get_layout(user: CurrentUser = Depends(get_current_user)):
         position_source = canonical_admin_id(db) or user.id
 
         position_rows = db.execute(
-            "SELECT person_id, position_x, position_y, offset_y FROM user_layouts"
+            "SELECT person_id, position_x, position_y, offset_y, row_dx, row_dy FROM user_layouts"
             " WHERE user_id = ? AND has_position = 1",
             (position_source,),
         ).fetchall()
@@ -100,10 +122,7 @@ def get_layout(user: CurrentUser = Depends(get_current_user)):
 
     # Positions keyed by personId only — no userId prefix, so all users get
     # identical coordinates and the frontend stores them without any per-user namespace.
-    positions = {
-        row["person_id"]: {"x": row["position_x"], "y": row["position_y"], "dy": row["offset_y"]}
-        for row in position_rows
-    }
+    positions = {row["person_id"]: position_out(row) for row in position_rows}
     collapsed = [row["person_id"] for row in user_rows if row["collapsed"]]
     manually  = [row["person_id"] for row in user_rows if row["manually_positioned"]]
 

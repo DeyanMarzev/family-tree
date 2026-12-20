@@ -35,8 +35,8 @@
       <span>{{ ui.layoutMode === 'rows' ? $t('toolbar.layoutRows') : $t('toolbar.layoutFree') }}</span>
     </button>
 
-    <!-- Lock Position toggle (on = cards locked; off = arrange mode) + undo/redo (admins, free layout) -->
-    <template v-if="auth.isAdmin && ui.layoutMode === 'free'">
+    <!-- Lock Position toggle (on = cards locked; off = arrange mode) + undo/redo (admins and editors) -->
+    <template v-if="auth.canEdit">
       <div class="toolbar-divider"></div>
       <button
         class="toolbar-btn"

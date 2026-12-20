@@ -68,6 +68,9 @@ _COLUMN_UPGRADES = (
     ("user_layouts", "has_position", "INTEGER NOT NULL DEFAULT 1"),
     # Vertical offset from the birth-year line, set by dragging a card.
     ("user_layouts", "offset_y", "REAL NOT NULL DEFAULT 0"),
+    # How far a card was dragged from its place in the automatic Rows layout
+    ("user_layouts", "row_dx", "REAL NOT NULL DEFAULT 0"),
+    ("user_layouts", "row_dy", "REAL NOT NULL DEFAULT 0"),
     # Where someone died, and where each fact came from
     ("persons", "place_of_death", "TEXT"),
     ("persons", "birth_source", "TEXT"),

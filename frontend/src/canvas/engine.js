@@ -2,7 +2,7 @@
 
 import { drawCard, drawCompactCard, CARD_W, CARD_H, setImageLoadCallback } from './cardRenderer.js'
 import { drawConnections, computeHiddenPersonIds } from './connectionRenderer.js'
-import { rowLayout, withoutHidden, lineageOf, ROW_CARD_W, ROW_CARD_H } from './rowLayout.js'
+import { rowLayout, withOffsets, withoutHidden, lineageOf, ROW_CARD_W, ROW_CARD_H } from './rowLayout.js'
 import { drawRowConnections } from './rowConnections.js'
 import { dateYear } from '@/utils/dates'
 
@@ -44,16 +44,23 @@ function cardH() { return isRows() ? ROW_CARD_H : CARD_H }
 
 // The row layout is worked out again only when the family or what is
 // collapsed changes, not on every pan or zoom.
-// The layout always includes everyone, so folding a branch only hides it:
-// every other card stays where it is.
+// The automatic layout always includes everyone, so folding a branch only
+// hides it: every other card stays where it is. It is worked out again only
+// when the family changes; cards moved by hand and folded branches are
+// applied on top of it each frame.
 let rowCache = null
+let lastRowLayout = null
 export function invalidateLayout() {
   rowCache = null
   markDirty()
 }
 
 function getRowLayout() {
-  if (rowCache) return rowCache
+  if (!rowCache) rowCache = rowLayout(familyStore.persons, familyStore.relationships)
+  // Each card's automatic place, for snapping a dragged card back to it
+  lastBaseX = new Map()
+  lastBaseY = new Map()
+  for (const [id, p] of rowCache.positions) { lastBaseX.set(id, p.x); lastBaseY.set(id, p.y) }
   const userId = uiStore?.currentUserId || 'default'
   const hidden = computeHiddenPersonIds(familyStore.relationships, layoutStore?.getCollapsedCouplesSet(userId) || new Set())
   const collapsed = layoutStore?.getCollapsedSet(userId) || new Set()
@@ -61,8 +68,8 @@ function getRowLayout() {
   for (const person of familyStore.persons.values()) {
     if (isHiddenByPersonCollapse(person.id, collapsed, memo)) hidden.add(person.id)
   }
-  rowCache = withoutHidden(rowLayout(familyStore.persons, familyStore.relationships), hidden)
-  return rowCache
+  lastRowLayout = withoutHidden(withOffsets(rowCache, layoutStore?.getRowOffsets()), hidden)
+  return lastRowLayout
 }
 
 // Interaction state
@@ -90,6 +97,7 @@ let hiddenPersonIds = new Set()
 let lastEffectivePositions = new Map()
 // Base Y (before the user's dy offset) and the cards drawn in the last frame.
 let lastBaseY = new Map()
+let lastBaseX = new Map()   // Rows layout only
 let lastVisibleIds = new Set()
 
 // ---- Init / Destroy ----
@@ -245,7 +253,7 @@ export function render() {
 // Row layout: lines, then cards. With one person selected, their ancestors,
 // descendants and partners stay bright and everyone else fades.
 function renderRows(positions, collapsedCouplesSet) {
-  const layout = getRowLayout()
+  const layout = lastRowLayout || getRowLayout()
   hiddenPersonIds = new Set()
   const selected = uiStore?.selectedPersonIds
   const lineage = selected?.size === 1 && positions.has(uiStore.selectedPersonId)
@@ -270,6 +278,7 @@ function getEffectivePositions() {
   const positions = new Map()
   if (!familyStore || !layoutStore) return positions
   if (isRows()) return getRowLayout().positions
+  lastBaseX = new Map()
   for (const person of familyStore.persons.values()) {
     const p = layoutStore.getPosition(person.id)
     if (p) positions.set(person.id, p)
@@ -427,11 +436,17 @@ function applySnapping(dx, dy) {
     if (distY <= threshold && (!bestY || distY < bestY.dist)) bestY = { value: pos.y, dist: distY }
   }
 
-  // Snapping back onto the card's own birth-year line (dy = 0)
+  // Snapping back onto the card's own line: its birth-year height (Free), or
+  // its automatic place (Rows)
   const ownBase = lastBaseY.get(dragAnchorId)
   if (ownBase !== undefined) {
     const dist = Math.abs(ownBase - ay)
     if (dist <= threshold && (!bestY || dist <= bestY.dist)) bestY = { value: ownBase, dist }
+  }
+  const ownBaseX = lastBaseX.get(dragAnchorId)
+  if (ownBaseX !== undefined) {
+    const dist = Math.abs(ownBaseX - ax)
+    if (dist <= threshold && (!bestX || dist <= bestX.dist)) bestX = { value: ownBaseX, dist }
   }
 
   snapGuides = []
@@ -664,7 +679,7 @@ function startCardDrag(personId, sx, sy, branch) {
   dragMembers = new Map()
   for (const id of ids) {
     const p = layoutStore?.getPosition(id)
-    if (p) dragMembers.set(id, { x: p.x, y: p.y, dy: p.dy ?? 0 })
+    if (p) dragMembers.set(id, { ...p, dy: p.dy ?? 0, rx: p.rx ?? 0, ry: p.ry ?? 0 })
   }
   const anchorPos = lastEffectivePositions.get(personId)
   if (!dragMembers.has(personId) || !anchorPos) {
@@ -695,8 +710,8 @@ function handleDown(sx, sy, shiftKey, isTouchHighlightOnly, altKey = false) {
 
   if (hit?.type === 'card') {
     const personId = hit.personId
-    // Cards can only be moved in arrange mode, by admins.
-    const canDrag = !!uiStore?.arrangeMode && (authStore?.isAdmin ?? false) && !isRows()
+    // Cards can be moved in arrange mode, by admins and editors
+    const canDrag = !!uiStore?.arrangeMode && (authStore?.canEdit ?? false)
     const selected = uiStore?.selectedPersonIds
     const inMultiSelection = (selected?.size ?? 0) > 1 && selected.has(personId)
 
@@ -746,7 +761,8 @@ function onMouseMove(e) {
     if (!(e.ctrlKey || e.metaKey)) ({ dx, dy } = applySnapping(dx, dy))
     // Silent: one save (and one undo entry) is made when the drag ends.
     for (const [id, start] of dragMembers) {
-      layoutStore?.setPositionSilent(id, start.x + dx, start.y, start.dy + dy)
+      if (isRows()) layoutStore?.setRowOffsetSilent(id, start.rx + dx, start.ry + dy)
+      else layoutStore?.setPositionSilent(id, start.x + dx, start.y, start.dy + dy)
     }
     markDirty()
   } else if (isPanning) {
@@ -824,7 +840,7 @@ function onPointerDown(e) {
     // A second finger turns the gesture into a pinch — put any dragged cards back.
     if (isDraggingCard) {
       for (const [id, start] of dragMembers) {
-        layoutStore?.setPositionSilent(id, start.x, start.y, start.dy)
+        layoutStore?.setEntrySilent(id, start)
       }
       dragMembers = new Map()
       snapGuides = []

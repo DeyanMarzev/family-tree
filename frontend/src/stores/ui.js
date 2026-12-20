@@ -13,7 +13,8 @@ export const useUiStore = defineStore('ui', () => {
   // Cards still sit at their birth-year height either way.
   const showTimeline = ref(false)
   localStorage.removeItem('showTimeline')
-  // Arrange mode: cards can be dragged (admins/editors only — enforced by callers)
+  // Arrange mode: cards can be dragged, in either layout (admins and editors —
+  // enforced by callers)
   const arrangeMode = ref(false)
   // How the tree is laid out, remembered per browser. 'rows': automatic, one
   // row per generation. 'free': cards where they were placed by hand.
@@ -87,15 +88,12 @@ export const useUiStore = defineStore('ui', () => {
   }
 
   function toggleArrangeMode() {
-    if (layoutMode.value !== 'free') return
     arrangeMode.value = !arrangeMode.value
   }
 
   function setLayoutMode(mode) {
     layoutMode.value = mode === 'free' ? 'free' : 'rows'
     localStorage.setItem('layoutMode', layoutMode.value)
-    // Cards can only be moved by hand in the free layout
-    if (layoutMode.value !== 'free') arrangeMode.value = false
   }
 
   function toggleLayoutMode() {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { rowLayout, withoutHidden, lineageOf, ROW_CARD_W, ROW_CARD_H, ROW_H } from '@/canvas/rowLayout'
+import { rowLayout, withOffsets, withoutHidden, lineageOf, ROW_CARD_W, ROW_CARD_H, ROW_H } from '@/canvas/rowLayout'
 import { computeHiddenPersonIds } from '@/canvas/connectionRenderer'
 import { initials } from '@/canvas/cardRenderer'
 
@@ -135,7 +135,11 @@ describe('row layout', () => {
       expect(hitsCard(f.minX, f.busY, f.maxX, f.busY)).toBe(false)
       for (const d of f.drops) expect(hitsCard(d.x, f.busY, d.x, d.y)).toBe(false)
     }
-    for (const p of partnerLines.filter(l => l.adjacent)) expect(hitsCard(p.x1, p.y, p.x2, p.y)).toBe(false)
+    for (const p of partnerLines) {
+      for (let i = 1; i < p.points.length; i++) {
+        expect(hitsCard(p.points[i - 1][0], p.points[i - 1][1], p.points[i][0], p.points[i][1])).toBe(false)
+      }
+    }
   })
 
   it('gives overlapping bars in the same gap different heights', () => {
@@ -179,6 +183,38 @@ describe('folding a couple', () => {
     for (const p of folded.partnerLines) expect(hidden.has(p.a) || hidden.has(p.b)).toBe(false)
     // The couple itself stays, with its line
     expect(folded.partnerLines.some(p => p.coupleKey === 'c|e')).toBe(true)
+  })
+})
+
+describe('cards moved by hand', () => {
+  it('moves only the dragged card, and its lines follow it', () => {
+    const { persons, rels } = sampleTree()
+    const base = rowLayout(persons, rels)
+    const moved = withOffsets(base, new Map([['k1', { rx: -300, ry: 90 }], ['d', { rx: 0, ry: 50 }]]))
+    for (const [id, p] of moved.positions) {
+      const b = base.positions.get(id)
+      if (id === 'k1') expect(p).toEqual({ x: b.x - 300, y: b.y + 90 })
+      else if (id === 'd') expect(p).toEqual({ x: b.x, y: b.y + 50 })
+      else expect(p).toEqual(b)
+    }
+    // The drop still ends on the moved child's card
+    const fam = moved.families.find(f => f.coupleKey === 'a|d')
+    const drop = fam.drops.find(d => d.id === 'k1')
+    expect(drop).toMatchObject({ x: moved.positions.get('k1').x + ROW_CARD_W / 2, y: moved.positions.get('k1').y })
+    // The couple's line steps down to the lower partner and still has its button
+    const line = moved.partnerLines.find(p => p.coupleKey === 'a|d')
+    expect(line.points).toHaveLength(4)
+    expect(line.mid[1]).toBe(moved.positions.get('d').y + ROW_CARD_H / 2)
+    // No offsets: the same layout as before
+    expect(withOffsets(base, new Map())).toBe(base)
+  })
+
+  it('still links a child moved up beside their parents', () => {
+    const base = rowLayout(people('dad', 'mum', 'kid'), [partner('dad', 'mum'), ...kids('dad', 'mum', 'kid')])
+    const moved = withOffsets(base, new Map([['kid', { rx: 600, ry: -ROW_H }]]))
+    const fam = moved.families[0]
+    expect(fam.drops).toEqual([])
+    expect(fam.loose.map(l => l.id)).toEqual(['kid'])
   })
 })
 

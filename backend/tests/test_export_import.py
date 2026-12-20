@@ -16,7 +16,7 @@ def _setup_tree(client, headers):
     client.put(
         "/api/layouts",
         json={
-            "positions": {pid: {"x": 10, "y": 20, "dy": 15}},
+            "positions": {pid: {"x": 10, "y": 20, "dy": 15, "rx": 30, "ry": -40}},
             "collapsed": {uid: [pid]},
             "manuallyPositioned": {},
             "collapsedCouples": {},
@@ -39,7 +39,7 @@ def test_export_import_round_trip(client, auth_headers):
     assert person["photos"][0]["thumb_url"] == "/api/photos/p/thumb_ph1.jpg"
 
     layout = client.get("/api/layouts", headers=auth_headers).json()
-    assert layout["positions"] == {pid: {"x": 10, "y": 20, "dy": 15}}
+    assert layout["positions"] == {pid: {"x": 10, "y": 20, "dy": 15, "rx": 30, "ry": -40}}
     assert layout["collapsed"][uid] == [pid]
 
 

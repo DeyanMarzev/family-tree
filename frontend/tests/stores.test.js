@@ -214,3 +214,43 @@ describe("other people's changes", () => {
     expect(server.calls.map(c => c.path)).toEqual(['/revision'])
   })
 })
+
+describe('moving cards', () => {
+  const tick = () => new Promise(r => setTimeout(r, 0))
+
+  it('saves an editor’s move in the Rows layout straight away, keeping the Free position', async () => {
+    const { ids } = await load('editor')
+    const { useLayoutStore } = await import('@/stores/layout')
+    const layout = useLayoutStore()
+    layout.setPositionSilent(ids.alpha, 100, 200, 5)
+    const before = { ...layout.getPosition(ids.alpha) }
+    layout.movePeople([{ id: ids.alpha, before, after: { ...before, rx: 30, ry: -10 } }])
+    await tick()
+    const put = writes().find(c => c.method === 'PUT' && c.path === '/layouts')
+    expect(put.body.positions[ids.alpha]).toEqual({ x: 100, y: 200, dy: 5, rx: 30, ry: -10 })
+
+    // Moving the card in the Free layout keeps its Rows offset
+    layout.setPosition(ids.alpha, 150, 200, 0)
+    expect(layout.getPosition(ids.alpha)).toMatchObject({ x: 150, rx: 30, ry: -10 })
+    expect(layout.getRowOffsets().get(ids.alpha)).toEqual({ rx: 30, ry: -10 })
+
+    // Undo puts the Rows offset back too
+    layout.undo()
+    expect(layout.getPosition(ids.alpha)).toMatchObject({ x: 100, rx: 0, ry: 0 })
+    expect(layout.getRowOffsets().has(ids.alpha)).toBe(false)
+  })
+
+  it('sends an admin’s Rows move with the Save', async () => {
+    const { changes, ids } = await load('admin')
+    const { useLayoutStore } = await import('@/stores/layout')
+    const layout = useLayoutStore()
+    layout.setPositionSilent(ids.beta, 1, 2, 0)
+    const before = { ...layout.getPosition(ids.beta) }
+    layout.movePeople([{ id: ids.beta, before, after: { ...before, rx: 0, ry: 40 } }])
+    await tick()
+    expect(writes()).toEqual([])
+    expect(await changes.save()).toBe(true)
+    const post = writes().find(c => c.path === '/changes')
+    expect(post.body.positions[ids.beta]).toMatchObject({ rx: 0, ry: 40 })
+  })
+})

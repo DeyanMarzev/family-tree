@@ -118,12 +118,12 @@ onMounted(() => window.addEventListener('beforeunload', onBeforeUnload))
 onUnmounted(() => window.removeEventListener('beforeunload', onBeforeUnload))
 
 // Keyboard shortcuts: Ctrl/⌘+Z undo, Ctrl/⌘+Shift+Z or Ctrl+Y redo,
-// A toggles arrange mode, Esc leaves it. Ignored while typing.
+// A toggles arrange mode, Esc leaves it (admins and editors). Ignored while typing.
 function onKeydown(e) {
   const el = e.target
   if (el instanceof HTMLElement &&
       (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))) return
-  if (!auth.isAdmin) return
+  if (!auth.canEdit) return
 
   const mod = e.ctrlKey || e.metaKey
   const key = e.key.toLowerCase()
@@ -251,21 +251,29 @@ async function onContextMenuAction({ type, personId, x, y }) {
   }
 }
 
-// Put cards back on their birth-year line (dy = 0) at their auto-arranged X.
-// Applies to the clicked card's branch, or to the whole multi-selection when the
-// card is part of one. Undoable like any other move.
+// Put cards back where the layout on screen would place them: in Rows, their
+// automatic place; in Free, their birth-year line (dy = 0) at their
+// auto-arranged X. Applies to the clicked card's branch, or to the whole
+// multi-selection when the card is part of one. Undoable like any other move.
 function resetPositions(personId, branch) {
   const selected = ui.selectedPersonIds
   const ids = branch
     ? family.getBranch(personId)
     : (selected.size > 1 && selected.has(personId) ? Array.from(selected) : [personId])
-  const auto = autoArrange(family.persons, family.relationships)
+  const auto = ui.layoutMode === 'rows' ? null : autoArrange(family.persons, family.relationships)
   const moves = []
   for (const id of ids) {
-    const target = auto.get(id)
-    if (!target) continue
     const before = layout.getPosition(id)
-    moves.push({ id, before: before ? { ...before } : null, after: { x: target.x, y: target.y, dy: 0 } })
+    if (!before) continue
+    let after
+    if (auto) {
+      const target = auto.get(id)
+      if (!target) continue
+      after = { ...before, x: target.x, y: target.y, dy: 0 }
+    } else {
+      after = { ...before, rx: 0, ry: 0 }
+    }
+    moves.push({ id, before: { ...before }, after })
   }
   layout.movePeople(moves)
 }

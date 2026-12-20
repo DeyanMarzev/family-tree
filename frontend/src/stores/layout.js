@@ -12,8 +12,10 @@ export const useLayoutStore = defineStore('layout', () => {
 
   // ---- Positions ----
   // Positions are global (shared by all users) — keyed by personId only.
-  // Each entry is { x, y, dy }: y is only used for people the timeline can't
-  // place; dy is the user's vertical offset from the computed (birth-year) Y.
+  // Each entry is { x, y, dy, rx, ry }: x, y and dy are for the Free layout
+  // (y is only used for people the timeline can't place; dy is the user's
+  // vertical offset from the computed birth-year Y). rx and ry are how far the
+  // card was dragged from its automatic place in the Rows layout.
 
   // Positions set by the user since the last successful save. Only these are
   // sent to the server, so auto-arranged positions never reach the DB.
@@ -29,13 +31,36 @@ export const useLayoutStore = defineStore('layout', () => {
   // its response is stale.
   let positionsVersion = 0
 
+  // Free layout position; the Rows offset is kept
   function setPosition(personId, x, y, dy) {
-    const pos = { x, y, dy: dy ?? positions.value.get(personId)?.dy ?? 0 }
+    const prev = positions.value.get(personId) || {}
+    setEntry(personId, { ...prev, x, y, dy: dy ?? prev.dy ?? 0 })
+  }
+
+  // A whole stored entry (both layouts), e.g. from undo or a restored draft
+  function setEntry(personId, entry) {
+    const pos = { x: 0, y: 0, dy: 0, ...entry }
     positions.value.set(personId, pos)
     pendingPositions.set(personId, pos)
     syncPendingCount()
     positionsVersion++
     if (!isStaging()) scheduleSave()
+  }
+
+  // Rows layout: how far the card is from its automatic place. Silent while
+  // dragging; the drag's end records it (movePeople).
+  function setRowOffsetSilent(personId, rx, ry) {
+    const prev = positions.value.get(personId) || { x: 0, y: 0, dy: 0 }
+    positions.value.set(personId, { ...prev, rx, ry })
+  }
+
+  // Map<personId, {rx, ry}> of the cards moved away from their Rows place
+  function getRowOffsets() {
+    const out = new Map()
+    for (const [id, p] of positions.value) {
+      if (p.rx || p.ry) out.set(id, { rx: p.rx || 0, ry: p.ry || 0 })
+    }
+    return out
   }
 
   // ---- Staged positions (admin Save) ----
@@ -88,13 +113,14 @@ export const useLayoutStore = defineStore('layout', () => {
   function applyMoves(moves, which) {
     for (const m of moves) {
       const pos = m[which]
-      if (pos) setPosition(m.id, pos.x, pos.y, pos.dy)
+      if (pos) setEntry(m.id, { rx: 0, ry: 0, ...pos })
     }
     if (!isStaging()) saveNow()
   }
 
   function samePos(a, b) {
-    return !!a && !!b && a.x === b.x && a.y === b.y && (a.dy ?? 0) === (b.dy ?? 0)
+    return !!a && !!b && a.x === b.x && a.y === b.y && (a.dy ?? 0) === (b.dy ?? 0) &&
+      (a.rx ?? 0) === (b.rx ?? 0) && (a.ry ?? 0) === (b.ry ?? 0)
   }
 
   function clearHistory() {
@@ -105,7 +131,13 @@ export const useLayoutStore = defineStore('layout', () => {
   // Set position in memory only — not saved.
   // Used by auto-arrange so it never overwrites the canonical layout in the DB.
   function setPositionSilent(personId, x, y, dy) {
-    positions.value.set(personId, { x, y, dy: dy ?? positions.value.get(personId)?.dy ?? 0 })
+    const prev = positions.value.get(personId) || {}
+    positions.value.set(personId, { ...prev, x, y, dy: dy ?? prev.dy ?? 0 })
+  }
+
+  // Put back a whole entry without saving (a drag cut short)
+  function setEntrySilent(personId, entry) {
+    positions.value.set(personId, { ...entry })
   }
 
   // Forget all layout state for a deleted person so later saves don't
@@ -318,7 +350,11 @@ export const useLayoutStore = defineStore('layout', () => {
     collapsedCouples,
     layoutLoaded,
     setPosition,
+    setEntry,
     setPositionSilent,
+    setEntrySilent,
+    setRowOffsetSilent,
+    getRowOffsets,
     removePerson,
     getPosition,
     movePeople,

@@ -414,7 +414,7 @@ export const useChangesStore = defineStore('changes', () => {
     }
     conflicts.value = found
     for (const [id, pos] of Object.entries(draft.positions || {})) {
-      if (family.persons.has(id)) layout.setPosition(id, pos.x, pos.y, pos.dy)
+      if (family.persons.has(id)) layout.setEntry(id, pos)
       else skipped++
     }
     for (const u of draft.photoUploads || []) {

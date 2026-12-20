@@ -7,7 +7,7 @@
 // their ancestors and descendants are drawn in the accent colour and the rest
 // fade.
 
-import { ROW_CARD_H, pairKey } from './rowLayout.js'
+import { pairKey } from './rowLayout.js'
 
 const TOGGLE_R = 8   // screen pixels
 const FADED = 0.22
@@ -29,19 +29,21 @@ export function drawRowConnections(ctx, layout, relationships, colors, scale, co
 
   // ---- Children ----
   for (const f of layout.families) {
-    const lit = lineage ? f.drops.filter(d => lineage.has(d.id) && f.parents.some(p => lineage.has(p))) : []
+    const litParent = lineage && f.parents.some(p => lineage.has(p))
+    const lit = litParent ? f.drops.filter(d => lineage.has(d.id)) : []
+    const litLoose = litParent ? f.loose.filter(d => lineage.has(d.id)) : []
     ctx.save()
     ctx.strokeStyle = colors.parentChildLine
     ctx.lineWidth = lw(1.5)
     ctx.setLineDash(f.dashed ? DASH : [])
     if (lineage) ctx.globalAlpha = FADED
-    familyPath(ctx, f, f.drops)
+    familyPath(ctx, f, f.drops, f.loose)
     ctx.stroke()
-    if (lit.length) {
+    if (lit.length || litLoose.length) {
       ctx.globalAlpha = 1
       ctx.strokeStyle = colors.accent
       ctx.lineWidth = lw(2.5)
-      familyPath(ctx, f, lit)
+      familyPath(ctx, f, lit, litLoose)
       ctx.stroke()
     }
     ctx.restore()
@@ -55,20 +57,7 @@ export function drawRowConnections(ctx, layout, relationships, colors, scale, co
     ctx.lineWidth = lw(p.past ? 1.5 : 2.5)
     ctx.setLineDash(p.past ? DASH : [])
     if (lineage && !lit) ctx.globalAlpha = FADED
-    ctx.beginPath()
-    if (p.adjacent) {
-      ctx.moveTo(p.x1, p.y)
-      ctx.lineTo(p.x2, p.y)
-    } else {
-      // Partners with someone between them: a loop under the cards
-      const below = p.y + ROW_CARD_H / 2 + 10
-      const ax = p.x1 - 20
-      const bx = p.x2 + 20
-      ctx.moveTo(ax, p.y + ROW_CARD_H / 2)
-      ctx.lineTo(ax, below)
-      ctx.lineTo(bx, below)
-      ctx.lineTo(bx, p.y + ROW_CARD_H / 2)
-    }
+    polyline(ctx, p.points)
     ctx.stroke()
     ctx.restore()
   }
@@ -91,12 +80,13 @@ export function drawRowConnections(ctx, layout, relationships, colors, scale, co
   if (scale < 0.3) return { coupleToggleAreas }
   const r = Math.min(lw(TOGGLE_R), 13)
   for (const p of layout.partnerLines) {
-    if (!p.adjacent || !coupleWithKids.has(p.coupleKey)) continue
+    if (!p.mid || !coupleWithKids.has(p.coupleKey)) continue
+    const [mx, my] = p.mid
     const collapsed = collapsedCouples?.has(p.coupleKey) ?? false
     ctx.save()
     if (lineage && !(inLine(p.a) && inLine(p.b))) ctx.globalAlpha = FADED
     ctx.beginPath()
-    ctx.arc(p.midX, p.y, r, 0, Math.PI * 2)
+    ctx.arc(mx, my, r, 0, Math.PI * 2)
     ctx.fillStyle = collapsed ? colors.accent : colors.cardDefault
     ctx.fill()
     ctx.strokeStyle = colors.accent
@@ -107,20 +97,32 @@ export function drawRowConnections(ctx, layout, relationships, colors, scale, co
     ctx.font = `bold ${r * 1.2}px sans-serif`
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
-    ctx.fillText(collapsed ? '+' : '−', p.midX, p.y)
+    ctx.fillText(collapsed ? '+' : '−', mx, my)
     ctx.restore()
-    coupleToggleAreas.push({ x: p.midX, y: p.y, r, coupleKey: p.coupleKey })
+    coupleToggleAreas.push({ x: mx, y: my, r, coupleKey: p.coupleKey })
   }
   return { coupleToggleAreas }
 }
 
+function polyline(ctx, points) {
+  ctx.beginPath()
+  ctx.moveTo(points[0][0], points[0][1])
+  for (const [x, y] of points.slice(1)) ctx.lineTo(x, y)
+}
+
 // Trunk from the parents down to the bar, the bar across the given children,
-// and a drop to each of them.
-function familyPath(ctx, f, drops) {
+// and a drop to each of them; children moved up beside or above their
+// parents get their own elbow line.
+function familyPath(ctx, f, drops, loose) {
+  ctx.beginPath()
+  for (const d of loose) {
+    ctx.moveTo(d.points[0][0], d.points[0][1])
+    for (const [x, y] of d.points.slice(1)) ctx.lineTo(x, y)
+  }
+  if (!drops.length) return
   const xs = drops.map(d => d.x)
   const minX = Math.min(f.tx, ...xs)
   const maxX = Math.max(f.tx, ...xs)
-  ctx.beginPath()
   ctx.moveTo(f.trunk[0][0], f.trunk[0][1])
   for (const [x, y] of f.trunk.slice(1)) ctx.lineTo(x, y)
   ctx.lineTo(f.tx, f.busY)

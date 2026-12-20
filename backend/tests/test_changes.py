@@ -23,7 +23,7 @@ def test_batch_creates_people_links_and_positions(client, auth_headers):
         {"op": "createRelationship", "id": rel,
          "data": {"type": "parent-child", "personA": parent, "personB": child}},
         {"op": "updatePerson", "id": child, "data": {"notes": "x"}},
-    ], {child: {"x": 10, "y": 20, "dy": 5}})
+    ], {child: {"x": 10, "y": 20, "dy": 5, "rx": 12, "ry": 0}})
     assert resp.status_code == 200, resp.text
 
     ana = client.get(f"/api/persons/{child}", headers=auth_headers).json()
@@ -31,7 +31,7 @@ def test_batch_creates_people_links_and_positions(client, auth_headers):
     rels = client.get("/api/relationships", headers=auth_headers).json()
     assert [r["id"] for r in rels] == [rel]
     layout = client.get("/api/layouts", headers=auth_headers).json()
-    assert layout["positions"][child] == {"x": 10, "y": 20, "dy": 5}
+    assert layout["positions"][child] == {"x": 10, "y": 20, "dy": 5, "rx": 12, "ry": 0}
 
 
 def test_failed_operation_rolls_back_everything(client, auth_headers):

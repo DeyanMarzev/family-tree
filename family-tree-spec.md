@@ -88,8 +88,8 @@ An end before a start (death before birth, divorce before marriage) is refused, 
 | Role | Can |
 |------|-----|
 | viewer | see everything, collapse branches for themselves, export |
-| editor | also add and edit people, links and events; changes save straight away |
-| admin | also delete people and links, arrange cards, import, download a full backup, manage users. An admin's changes are a **draft** until they press Save (see 3.3) |
+| editor | also add and edit people, links and events, and move cards; changes save straight away |
+| admin | also delete people and links, import, download a full backup, manage users. An admin's changes are a **draft** until they press Save (see 3.3) |
 
 Users are only created by an admin (⚙ Admin Settings), or the first one with `backend/scripts/seed_admin.py`. Passwords are stored as bcrypt hashes.
 
@@ -99,7 +99,7 @@ Uploaded photos (max 10 MB) are re-encoded as JPEG with a 150×150 thumbnail, st
 
 ### 2.7 Card positions
 
-These are the hand-placed positions used by the **Free** layout (3.1); the **Rows** layout works its positions out and stores none. Everyone sees the **same arrangement**. Positions are stored in `user_layouts` under the first admin's account; if that admin is deleted or demoted, they move to the next admin. Collapsed branches are per user. In the website only admins move cards (🔒 toggle); the server also accepts positions from editors.
+Each person has a hand-placed position for the **Free** layout (3.1: `x`, `y`, `dy`) and, if their card was dragged in the **Rows** layout, how far it was moved from its automatic place (`rx`, `ry`; columns `row_dx`, `row_dy`, added Dec 2026, so the Pi needs the new code before a website that sends them). Everyone sees the **same arrangement**. Positions are stored in `user_layouts` under the first admin's account; if that admin is deleted or demoted, they move to the next admin. Collapsed branches are per user. Admins and editors move cards (🔒 toggle); viewers' positions are ignored. A save that leaves out `rx`/`ry` (an older website) keeps the stored Rows offsets.
 
 ### 2.8 Export file
 
@@ -124,13 +124,14 @@ Import (admins) checks the whole file first (dates, types, birth-parent limit, l
 
 The toolbar switches between two layouts (remembered per browser, **Rows** by default):
 
-- **Rows** (`canvas/rowLayout.js`, `rowConnections.js`): worked out automatically every time, nothing stored.
+- **Rows** (`canvas/rowLayout.js`, `rowConnections.js`): worked out automatically every time; only cards moved by hand are stored (see below).
   - One row per generation. A person's row comes from their relatives (a child one row below their parents, partners in the same row), so a side of the family with more recorded ancestors doesn't push the other out of line. Whole branches of ancestors (or descendants) then move together to close any row a line would skip; only where two lines of the family genuinely disagree (for example a marriage across generations) does a line still skip a row, going through the gaps between cards.
   - Couples (and anyone with several partners, who stands between them) stay together. Children are centred under their parents, siblings in birth order. Rows are ordered to keep lines from crossing, and the partner whose parents are in the tree sits on their side.
   - Lines: a trunk from the couple, a bar just above the children's row, a short drop to each child. Bars in the same gap are put at different heights so none run along each other; a line that has to skip a row goes through the gaps between cards. Former partners (status "Separated / divorced") have a dashed grey line.
   - Compact cards: a gender stripe, photo or initials, name, years and birthplace. Below 60% zoom only the name (large), below 16% just the coloured block. Deceased people have a slightly grey card.
   - Selecting one person keeps them, their partners, ancestors and descendants bright (lines to them in the accent colour) and fades the rest.
-  - Collapsing a couple only hides what is below it: the layout always includes everyone, so no other card moves. Cards can't be dragged.
+  - Collapsing a couple only hides what is below it: the layout always includes everyone, so no other card moves.
+  - **Moving cards** (admins and editors, after turning off 🔒): a card can be dragged anywhere and stays there for everyone; the automatic layout underneath doesn't change, so nothing else moves. What is stored is how far it was moved from its automatic place, so if the family changes the card moves with its place. Lines are redrawn to reach moved cards: a couple at different heights get a stepped line, and a child dragged up level with or above their parents gets an elbow line. While dragging, the card snaps to other cards' rows and columns and back to its own place (Ctrl stops snapping); Alt+drag moves a branch; undo/redo; right-click → reset position / reset branch puts cards back in their automatic place. An editor's moves save straight away, an admin's with Save.
 - **Free**: the earlier layout, described in the rest of this section.
 
 - Cards: round photo, name, years (`~1952` about, `<1952` before, `>1952` after). Colour by gender; dimmed if deceased.
@@ -138,9 +139,9 @@ The toolbar switches between two layouts (remembered per browser, **Rows** by de
 - The **−/+** circle on a couple's line collapses their descendants (per user).
 - Pan by dragging, zoom with the wheel or pinch (10%–400%), **Fit all**. Click a card to open the detail panel.
 - Cards sit at a height set by their birth year (partners share one), plus however far they've been dragged up or down. The year lines that could be drawn across the tree are switched off; their toolbar button was removed in Dec 2026.
-- **Arranging (admins)**: turn off 🔒, then drag cards; Alt+drag moves a branch; Ctrl stops snapping; undo/redo.
+- **Arranging (admins and editors)**: turn off 🔒, then drag cards; Alt+drag moves a branch; Ctrl stops snapping; undo/redo.
 - **Auto-arrange** (`canvas/layout.js`) places couples side by side and children one row lower, centred under their birth parents. New cards without a saved position go there, and right-click → reset position / reset branch moves cards back to it.
-- Right-click menu: add father / mother / partner / child, link existing people, reset positions, delete.
+- Right-click menu: add father / mother / partner / child, link existing people, reset positions, delete. It moves up or left to stay on screen.
 
 ### 3.2 Detail panel
 

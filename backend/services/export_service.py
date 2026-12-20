@@ -110,6 +110,8 @@ def build_export(conn: sqlite3.Connection, exported_by: str) -> dict:
                 "y": row["position_y"],
                 "dy": row["offset_y"],
             }
+            if row["row_dx"] or row["row_dy"]:
+                user_layouts_out[uid]["positions"][key].update(rx=row["row_dx"], ry=row["row_dy"])
         if row["collapsed"]:
             user_layouts_out[uid]["collapsed"].append(pid)
         if row["manually_positioned"]:
@@ -408,14 +410,15 @@ def apply_import(conn: sqlite3.Connection, doc: dict, importing_user_id: str) ->
             conn.execute(
                 """
                 INSERT OR REPLACE INTO user_layouts
-                    (user_id, person_id, position_x, position_y, offset_y, collapsed,
-                     manually_positioned, has_position)
-                VALUES (?,?,?,?,?,?,?,?)
+                    (user_id, person_id, position_x, position_y, offset_y, row_dx, row_dy,
+                     collapsed, manually_positioned, has_position)
+                VALUES (?,?,?,?,?,?,?,?,?,?)
                 """,
                 (
                     uid, pid,
                     pos.get("x", 0) if pos else 0, pos.get("y", 0) if pos else 0,
                     pos.get("dy", 0) if pos else 0,
+                    (pos.get("rx") or 0) if pos else 0, (pos.get("ry") or 0) if pos else 0,
                     int(pid in collapsed), int(pid in manual), int(pos is not None),
                 ),
             )

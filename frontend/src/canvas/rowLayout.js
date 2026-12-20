@@ -34,7 +34,10 @@ export const pairKey = (a, b) => [a, b].sort().join('|')
  * @returns {{ positions: Map<string,{x,y}>, partnerLines: Array, families: Array, rows: number }}
  */
 export function rowLayout(persons, relationships) {
-  const result = { positions: new Map(), partnerLines: [], families: [], rows: 0 }
+  const result = {
+    positions: new Map(), partnerLines: [], families: [], rows: 0,
+    linesFor: () => ({ partnerLines: [], families: [] }),
+  }
   if (!persons || persons.size === 0) return result
 
   const ids = Array.from(persons.keys())
@@ -172,22 +175,70 @@ export function rowLayout(persons, relationships) {
   }
 
   // ---- Lines ----
-  const pos = result.positions
-  for (const [key, rel] of partnerRel) {
-    const [a, b] = [rel.personA, rel.personB]
-    const [l, r] = pos.get(a).x <= pos.get(b).x ? [a, b] : [b, a]
-    const pl = pos.get(l), pr = pos.get(r)
-    const adjacent = Math.abs(units[unitOf.get(a)].members.indexOf(a) - units[unitOf.get(b)].members.indexOf(b)) === 1
-    result.partnerLines.push({
-      a: l, b: r, coupleKey: key, adjacent,
-      past: rel.status === 'past',
-      x1: pl.x + ROW_CARD_W, x2: pr.x, y: pl.y + ROW_CARD_H / 2,
-      midX: (pl.x + ROW_CARD_W + pr.x) / 2,
-    })
+  // Worked out from wherever the cards are, so they also follow cards that
+  // were dragged away from their place (withOffsets).
+  const linesFor = positions => {
+    const partnerLines = buildPartnerLines(partnerRel, positions, units, unitOf)
+    const families = buildFamilies(parentLinks, positions, partnerLines)
+    assignBusLanes(families)
+    return { partnerLines, families }
   }
-  result.families = buildFamilies(parentLinks, pos, units, unitOf)
-  assignBusLanes(result.families)
+  Object.assign(result, linesFor(result.positions))
+  result.linesFor = linesFor
   return result
+}
+
+/**
+ * The layout with some cards moved by hand: offsets is Map<personId, {rx, ry}>,
+ * how far each was dragged from its automatic place. The lines are redrawn to
+ * reach the moved cards.
+ */
+export function withOffsets(layout, offsets) {
+  if (!offsets || offsets.size === 0) return layout
+  const positions = new Map()
+  for (const [id, p] of layout.positions) {
+    const o = offsets.get(id)
+    positions.set(id, o ? { x: p.x + o.rx, y: p.y + o.ry } : p)
+  }
+  return { ...layout, positions, ...layout.linesFor(positions) }
+}
+
+// A line between each couple: straight when side by side, stepped when one
+// card has been moved higher or lower, and from one card's bottom to the
+// other's top when they are above each other. `mid` is where the collapse
+// button sits and the children's line starts.
+function buildPartnerLines(partnerRel, pos, units, unitOf) {
+  const W = ROW_CARD_W, H = ROW_CARD_H
+  const out = []
+  for (const [key, rel] of partnerRel) {
+    const pa = pos.get(rel.personA), pb = pos.get(rel.personB)
+    if (!pa || !pb) continue
+    const [a, b] = pa.x <= pb.x ? [rel.personA, rel.personB] : [rel.personB, rel.personA]
+    const l = pos.get(a), r = pos.get(b)
+    const members = units[unitOf.get(a)].members
+    const adjacent = unitOf.get(a) === unitOf.get(b) && Math.abs(members.indexOf(a) - members.indexOf(b)) === 1
+    const ly = l.y + H / 2, ry = r.y + H / 2
+    const x1 = l.x + W, x2 = r.x
+    let points, mid = null, loop = false
+    if (!adjacent && l.y === r.y) {
+      // Someone stands between them: a loop under the cards
+      const below = l.y + H + 10
+      points = [[x1 - 20, l.y + H], [x1 - 20, below], [x2 + 20, below], [x2 + 20, r.y + H]]
+      loop = true
+    } else if (x2 > x1 + 4) {
+      const mx = (x1 + x2) / 2
+      points = ly === ry ? [[x1, ly], [x2, ry]] : [[x1, ly], [mx, ly], [mx, ry], [x2, ry]]
+      mid = [mx, Math.max(ly, ry)]
+    } else {
+      const [u, d] = l.y <= r.y ? [l, r] : [r, l]
+      const ux = u.x + W / 2, dx = d.x + W / 2
+      const my = (u.y + H + d.y) / 2
+      points = [[ux, u.y + H], [ux, my], [dx, my], [dx, d.y]]
+      mid = [(ux + dx) / 2, my]
+    }
+    out.push({ a, b, coupleKey: key, past: rel.status === 'past', points, mid, loop })
+  }
+  return out
 }
 
 // Partners in a block, in order: a chain follows the partner links; anyone
@@ -463,18 +514,14 @@ function fitInOrder(row, desired, weight, width, gapBetween) {
 // parents when they are partners side by side, otherwise from each parent's
 // card. Adoptive, step and foster links are drawn apart, dashed, when the child
 // also has a birth parent shown.
-function buildFamilies(parentLinks, pos, units, unitOf) {
+function buildFamilies(parentLinks, pos, partnerLines) {
   const byChild = new Map()
   for (const r of parentLinks) {
+    if (!pos.has(r.personA) || !pos.has(r.personB)) continue
     if (!byChild.has(r.personB)) byChild.set(r.personB, [])
     byChild.get(r.personB).push(r)
   }
-  const adjacentPartners = (a, b) => {
-    const u = unitOf.get(a)
-    if (u !== unitOf.get(b)) return false
-    const m = units[u].members
-    return Math.abs(m.indexOf(a) - m.indexOf(b)) === 1
-  }
+  const coupleLine = new Map(partnerLines.filter(p => !p.loop).map(p => [p.coupleKey, p]))
   const families = new Map()
   const add = (sourceKey, parents, child, dashed) => {
     const key = `${sourceKey}#${dashed ? 'd' : 's'}`
@@ -487,7 +534,7 @@ function buildFamilies(parentLinks, pos, units, unitOf) {
     const extra = birth.length ? links.filter(r => !isBirth(r)) : []
     const mainDashed = !birth.length
     const mp = main.map(r => r.personA)
-    if (mp.length === 2 && adjacentPartners(mp[0], mp[1])) {
+    if (mp.length === 2 && coupleLine.has(pairKey(mp[0], mp[1]))) {
       add(pairKey(mp[0], mp[1]), mp.slice().sort(), child, mainDashed)
     } else {
       for (const p of mp) add(p, [p], child, mainDashed)
@@ -516,20 +563,28 @@ function buildFamilies(parentLinks, pos, units, unitOf) {
   for (const f of families.values()) {
     let sx, sy
     if (f.parents.length === 2) {
-      const [a, b] = f.parents.map(id => pos.get(id))
-      const [l, r] = a.x <= b.x ? [a, b] : [b, a]
-      sx = (l.x + ROW_CARD_W + r.x) / 2
-      sy = l.y + ROW_CARD_H / 2
+      [sx, sy] = coupleLine.get(f.coupleKey).mid
     } else {
       const p = pos.get(f.parents[0])
       sx = p.x + ROW_CARD_W / 2
       sy = p.y + ROW_CARD_H
     }
-    const drops = f.children
+    const all = f.children
       .map(id => ({ id, x: pos.get(id).x + ROW_CARD_W / 2, y: pos.get(id).y }))
-      .filter(d => d.y > sy)
       .sort((a, b) => a.x - b.x)
-    if (!drops.length) continue
+    const drops = all.filter(d => d.y > sy)
+    // A child moved up level with or above their parents: a plain elbow line
+    const loose = all.filter(d => d.y <= sy).map(d => {
+      const bottom = d.y + ROW_CARD_H
+      const ty = bottom < sy ? bottom : d.y
+      return { id: d.id, points: [[sx, sy], [d.x, sy], [d.x, ty]] }
+    })
+    if (!drops.length) {
+      if (loose.length) {
+        out.push({ parents: f.parents, coupleKey: f.coupleKey, dashed: f.dashed, sx, sy, trunk: [[sx, sy]], tx: sx, drops, loose, minX: sx, maxX: sx })
+      }
+      continue
+    }
     const topRow = Math.min(...drops.map(d => d.y))
 
     // Trunk: straight down, or, when the children are more than one row
@@ -547,7 +602,7 @@ function buildFamilies(parentLinks, pos, units, unitOf) {
 
     out.push({
       parents: f.parents, coupleKey: f.coupleKey, dashed: f.dashed,
-      sx, sy, trunk, tx, drops, rowTop: topRow,
+      sx, sy, trunk, tx, drops, loose, rowTop: topRow,
       minX: Math.min(tx, ...drops.map(d => d.x)),
       maxX: Math.max(tx, ...drops.map(d => d.x)),
       busY: topRow - BUS_OFFSET,
@@ -561,6 +616,7 @@ function buildFamilies(parentLinks, pos, units, unitOf) {
 function assignBusLanes(families) {
   const byGap = new Map()
   for (const f of families) {
+    if (!f.drops.length) continue
     if (!byGap.has(f.rowTop)) byGap.set(f.rowTop, [])
     byGap.get(f.rowTop).push(f)
   }
@@ -590,9 +646,10 @@ export function withoutHidden(layout, hidden) {
   for (const f of layout.families) {
     if (f.parents.every(p => hidden.has(p))) continue
     const drops = f.drops.filter(d => !hidden.has(d.id))
-    if (!drops.length) continue
+    const loose = f.loose.filter(d => !hidden.has(d.id))
+    if (!drops.length && !loose.length) continue
     families.push({
-      ...f, drops,
+      ...f, drops, loose,
       minX: Math.min(f.tx, ...drops.map(d => d.x)),
       maxX: Math.max(f.tx, ...drops.map(d => d.x)),
     })

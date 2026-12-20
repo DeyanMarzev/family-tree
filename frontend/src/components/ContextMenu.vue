@@ -3,7 +3,7 @@
     <div
       v-if="ui.contextMenu.visible"
       class="context-menu"
-      :style="{ left: ui.contextMenu.x + 'px', top: ui.contextMenu.y + 'px' }"
+      :style="{ left: shown.x + 'px', top: shown.y + 'px' }"
       ref="menuRef"
     >
       <template v-if="personId">
@@ -39,15 +39,13 @@
             {{ isCollapsed ? '▶' : '▼' }}
             {{ isCollapsed ? $t('contextMenu.expand') : $t('contextMenu.collapse') }}
           </button>
-          <template v-if="auth.isAdmin && ui.layoutMode === 'free'">
-            <div class="ctx-divider"></div>
-            <button class="ctx-item" @click="action('resetPosition')">
-              ↺ {{ $t('contextMenu.resetPosition') }}
-            </button>
-            <button class="ctx-item" @click="action('resetBranch')">
-              ↺ {{ $t('contextMenu.resetBranch') }}
-            </button>
-          </template>
+          <div class="ctx-divider"></div>
+          <button class="ctx-item" @click="action('resetPosition')">
+            ↺ {{ $t('contextMenu.resetPosition') }}
+          </button>
+          <button class="ctx-item" @click="action('resetBranch')">
+            ↺ {{ $t('contextMenu.resetBranch') }}
+          </button>
           <template v-if="auth.isAdmin">
             <div class="ctx-divider"></div>
             <button class="ctx-item ctx-danger" @click="action('delete')">
@@ -75,7 +73,7 @@
 </template>
 
 <script setup>
-import { computed, ref, onMounted, onUnmounted } from 'vue'
+import { computed, ref, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useUiStore } from '@/stores/ui'
 import { useAuthStore } from '@/stores/auth'
 import { useLayoutStore } from '@/stores/layout'
@@ -88,6 +86,22 @@ const layout = useLayoutStore()
 const menuRef = ref(null)
 
 const personId = computed(() => ui.contextMenu.personId)
+
+// Where the menu is drawn: at the click, but moved up or left when it would
+// run off the screen. (The click point itself is still what actions get.)
+const shown = ref({ x: 0, y: 0 })
+watch(() => [ui.contextMenu.visible, ui.contextMenu.x, ui.contextMenu.y], async () => {
+  shown.value = { x: ui.contextMenu.x, y: ui.contextMenu.y }
+  if (!ui.contextMenu.visible) return
+  await nextTick()
+  const el = menuRef.value
+  if (!el) return
+  const margin = 8
+  shown.value = {
+    x: Math.max(margin, Math.min(ui.contextMenu.x, window.innerWidth - el.offsetWidth - margin)),
+    y: Math.max(margin, Math.min(ui.contextMenu.y, window.innerHeight - el.offsetHeight - margin)),
+  }
+}, { immediate: true })
 
 const isCollapsed = computed(() => {
   if (!personId.value) return false
